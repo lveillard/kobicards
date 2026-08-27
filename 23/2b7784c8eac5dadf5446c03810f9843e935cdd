@@ -1,0 +1,19 @@
+.github/workflows/ci.yml
+  s_4ec43eade76680::t_4685fcf781cdda 14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.16",
+  "base_commit_sha": "232b7784c8eac5dadf5446c03810f9843e935cdd",
+  "prompts": {},
+  "sessions": {
+    "s_4ec43eade76680": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a03af1-d9dc-7a83-8ebf-97a91d26a696",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Loic Veillard <l.veillard@gmail.com>"
+    }
+  }
+}
