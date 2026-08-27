@@ -12,7 +12,9 @@ The project is alpha software. Storage may be wiped until the first beta.
 `kobicards.db` is the only persistent source of truth. Its nine tables own app
 preferences, decks, layers, concepts, cells, study profiles, profile layers,
 review states and append-only review events. Text and versioned ink scenes
-belong to the same cell and commit atomically. Missing review state means New.
+belong to the same cell and commit atomically. Layers provide authoring
+defaults; each card cell independently chooses text, stylus or mixed editing.
+Missing review state means New.
 
 The product is split into reusable core/UI code and platform adapters:
 
@@ -39,6 +41,8 @@ build\Release\kc_seed.exe build\kobicards-seed.sqlite `
   app\assets\data\japanese_starter.tsv `
   app\assets\data\biology_cell_demo.tsv
 node uitest/web/smoke.test.mjs
+podman run --rm -v "${PWD}:/workspace:ro" alpine:3.22 `
+  sh /workspace/packaging/kobo/test-launcher.sh /workspace
 ```
 
 Cross-compilation and packaging are intentionally allowed only after the host
@@ -54,9 +58,12 @@ podman run --rm -v "C:\path\to\Projects:/workspace" `
   docker.io/library/ubuntu:24.04 `
   sh /workspace/kobicards/tools/build-kobo.sh /workspace
 tools\package-kobo.ps1
+packaging\kobo\test-installer.ps1
+dist\kobicards\install-kobo.ps1 -Kobo D:\
 ```
 
-Install the generated `.adds/kobicards` directory and add this NickelMenu item:
+The installer publishes the generated `.adds/kobicards` directory, verifies
+the binary copy, preserves the previous alpha, and owns this NickelMenu item:
 
 ```text
 menu_item:main:Kobicards:cmd_spawn:quiet:/bin/sh /mnt/onboard/.adds/kobicards/launch.sh

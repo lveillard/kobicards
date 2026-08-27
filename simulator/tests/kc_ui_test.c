@@ -2,6 +2,7 @@
 #include "kc_ui.h"
 
 #include <stdio.h>
+#include <string.h>
 
 #define CHECK(condition)                                                       \
   do {                                                                         \
@@ -11,6 +12,28 @@
       return 1;                                                                \
     }                                                                          \
   } while (0)
+
+static const KcControl *control_by_id(const KcUiFrame *frame, const char *id) {
+  if (!frame || !id)
+    return NULL;
+  for (size_t i = 0; i < frame->control_count; ++i) {
+    if (strcmp(frame->controls[i].id, id) == 0)
+      return &frame->controls[i];
+  }
+  return NULL;
+}
+
+static KcResult put_text(KcDb *db, int64_t deck, int64_t concept,
+                         int64_t layer, const char *value, int sort_key) {
+  KcCellWrite cell = {.plain_text = value,
+                      .visible = true,
+                      .sort_key = sort_key,
+                      .text_x = 500,
+                      .text_y = 400,
+                      .text_centered = true,
+                      .editor_mode = KC_EDITOR_TEXT};
+  return kc_db_put_cell(db, deck, concept, layer, &cell);
+}
 
 int main(int argc, char **argv) {
   if (argc != 3) {
@@ -22,16 +45,24 @@ int main(int argc, char **argv) {
   CHECK(kc_db_create_schema(&db) == KC_OK);
   int64_t deck, front, back, concept, profile;
   CHECK(kc_db_create_deck(&db, "demo", "Demo", &deck) == KC_OK);
-  CHECK(kc_db_create_layer(&db, deck, "front", "Question", KC_LAYER_TEXT, 100,
+  CHECK(kc_db_create_layer(&db, deck, "front", "Question", KC_EDITOR_TEXT, 100,
                            &front) == KC_OK);
-  CHECK(kc_db_create_layer(&db, deck, "back", "Answer", KC_LAYER_TEXT, 200,
+  CHECK(kc_db_create_layer(&db, deck, "back", "Answer", KC_EDITOR_TEXT, 200,
                            &back) == KC_OK);
   CHECK(kc_db_create_concept(&db, deck, "one", "one", "concept", 1, &concept) ==
         KC_OK);
-  CHECK(kc_db_put_cell(&db, deck, concept, front, "日本語", NULL, 0, 0, true,
-                       100) == KC_OK);
-  CHECK(kc_db_put_cell(&db, deck, concept, back, "ελληνικά", NULL, 0, 0, true,
-                       200) == KC_OK);
+  CHECK(put_text(&db, deck, concept, front, "日本語", 100) == KC_OK);
+  CHECK(put_text(&db, deck, concept, back, "ελληνικά", 200) == KC_OK);
+  for (int i = 0; i < 7; ++i) {
+    char key[24], label[32], value[48];
+    int64_t layer;
+    snprintf(key, sizeof(key), "extra-%d", i);
+    snprintf(label, sizeof(label), "Extra layer %d", i + 1);
+    snprintf(value, sizeof(value), "Extra value %d", i + 1);
+    CHECK(kc_db_create_layer(&db, deck, key, label, KC_EDITOR_MIXED,
+                             300 + i * 100, &layer) == KC_OK);
+    CHECK(put_text(&db, deck, concept, layer, value, 300 + i * 100) == KC_OK);
+  }
   CHECK(kc_db_create_profile(&db, deck, "forward", "Japanese → Greek", 100,
                              &profile) == KC_OK);
   CHECK(kc_db_add_profile_layer(&db, deck, profile, "input", front, 100) ==
@@ -49,7 +80,7 @@ int main(int argc, char **argv) {
   CHECK(kc_ui_render(&app, panel.desired, KC_SCREEN_WIDTH, &fonts, &frame));
   CHECK(kc_panel_present(&panel, &frame.refresh));
   CHECK(kc_panel_end_event(&panel));
-  const KcControl *control = kc_ui_hit_test(&frame, 100, 260);
+  const KcControl *control = control_by_id(&frame, "deck.demo");
   CHECK(control && control->action == KC_ACTION_SELECT_DECK);
   CHECK(kc_ui_activate(&app, control, 1000, 20260827) == KC_OK);
   CHECK(app.screen == KC_SCREEN_DECK_HOME);
@@ -57,22 +88,37 @@ int main(int argc, char **argv) {
   CHECK(kc_ui_render(&app, panel.desired, KC_SCREEN_WIDTH, &fonts, &frame));
   CHECK(kc_panel_present(&panel, &frame.refresh));
   CHECK(kc_panel_end_event(&panel));
-  control = kc_ui_hit_test(&frame, 200, 330);
+  control = control_by_id(&frame, "deck.settings");
+  CHECK(control && control->action == KC_ACTION_OPEN_DECK_SETTINGS);
+  CHECK(kc_ui_activate(&app, control, 1025, 20260827) == KC_OK);
+  CHECK(app.screen == KC_SCREEN_DECK_SETTINGS && app.deck_layer_count == 9);
+  KcRefreshRequest transition =
+      kc_ui_refresh_after(&app, KC_SCREEN_DECK_HOME, KC_ACTION_OPEN_DECK_SETTINGS);
+  CHECK(transition.mode == KC_REFRESH_PARTIAL && transition.flash &&
+        transition.wait);
+  kc_app_back(&app);
+  kc_panel_begin_event(&panel);
+  CHECK(kc_ui_render(&app, panel.desired, KC_SCREEN_WIDTH, &fonts, &frame));
+  CHECK(kc_panel_present(&panel, &frame.refresh));
+  CHECK(kc_panel_end_event(&panel));
+  control = control_by_id(&frame, "deck.study");
   CHECK(control && control->action == KC_ACTION_OPEN_STUDY);
   CHECK(kc_ui_activate(&app, control, 1050, 20260827) == KC_OK);
   kc_panel_begin_event(&panel);
   CHECK(kc_ui_render(&app, panel.desired, KC_SCREEN_WIDTH, &fonts, &frame));
   CHECK(kc_panel_present(&panel, &frame.refresh));
   CHECK(kc_panel_end_event(&panel));
-  control = kc_ui_hit_test(&frame, 100, 220);
+  control = control_by_id(&frame, "profile.forward");
   CHECK(control && control->action == KC_ACTION_SELECT_PROFILE);
   CHECK(kc_ui_activate(&app, control, 1100, 20260827) == KC_OK);
   kc_panel_begin_event(&panel);
   CHECK(kc_ui_render(&app, panel.desired, KC_SCREEN_WIDTH, &fonts, &frame));
   CHECK(kc_panel_present(&panel, &frame.refresh));
   CHECK(kc_panel_end_event(&panel));
-  control = kc_ui_hit_test(&frame, 500, 1500);
+  control = control_by_id(&frame, "session.start");
   CHECK(control && control->action == KC_ACTION_START_REVIEW);
+  CHECK(control_by_id(&frame, "session.mode.practice"));
+  CHECK(control_by_id(&frame, "session.mode.exam"));
   CHECK(kc_ui_activate(&app, control, 1200, 20260827) == KC_OK);
   kc_panel_begin_event(&panel);
   CHECK(kc_ui_render(&app, panel.desired, KC_SCREEN_WIDTH, &fonts, &frame));
@@ -91,12 +137,12 @@ int main(int argc, char **argv) {
   kc_app_exit_session(&app);
   kc_app_back(&app);
   CHECK(app.screen == KC_SCREEN_PROFILES);
-  CHECK(kc_app_begin_create(&app, KC_CREATE_PROFILE) == KC_OK);
+  CHECK(kc_app_begin_name_task(&app, KC_NAME_NEW_PROFILE, 0) == KC_OK);
   kc_panel_begin_event(&panel);
   CHECK(kc_ui_render(&app, panel.desired, KC_SCREEN_WIDTH, &fonts, &frame));
   CHECK(kc_panel_present(&panel, &frame.refresh));
   CHECK(kc_panel_end_event(&panel));
-  control = kc_ui_hit_test(&frame, 1100, 60);
+  control = control_by_id(&frame, "create.next");
   CHECK(control && control->action == KC_ACTION_SUBMIT_NAME);
   CHECK(kc_app_editor_insert_text(&app, "Custom"));
   CHECK(kc_app_submit_name(&app, 1400) == KC_OK);
@@ -104,8 +150,61 @@ int main(int argc, char **argv) {
   CHECK(kc_ui_render(&app, panel.desired, KC_SCREEN_WIDTH, &fonts, &frame));
   CHECK(kc_panel_present(&panel, &frame.refresh));
   CHECK(kc_panel_end_event(&panel));
-  control = kc_ui_hit_test(&frame, 700, 250);
+  control = control_by_id(&frame, "builder.input.front");
   CHECK(control && control->action == KC_ACTION_TOGGLE_PROFILE_INPUT);
+
+  kc_app_back(&app);
+  kc_app_back(&app);
+  CHECK(app.screen == KC_SCREEN_DECK_HOME);
+  CHECK(kc_app_open_explore(&app) == KC_OK);
+  CHECK(kc_app_select_explore_concept(&app, concept) == KC_OK);
+  kc_panel_begin_event(&panel);
+  CHECK(kc_ui_render(&app, panel.desired, KC_SCREEN_WIDTH, &fonts, &frame));
+  CHECK(kc_panel_present(&panel, &frame.refresh));
+  CHECK(kc_panel_end_event(&panel));
+  control = control_by_id(&frame, "cells.choose");
+  CHECK(control && control->action == KC_ACTION_OPEN_LAYER_PICKER);
+  CHECK(kc_ui_activate(&app, control, 1500, 20260827) == KC_OK);
+  CHECK(app.screen == KC_SCREEN_LAYER_PICKER);
+  kc_panel_begin_event(&panel);
+  CHECK(kc_ui_render(&app, panel.desired, KC_SCREEN_WIDTH, &fonts, &frame));
+  CHECK(kc_panel_present(&panel, &frame.refresh));
+  CHECK(kc_panel_end_event(&panel));
+  CHECK(control_by_id(&frame, "picker.layer.8"));
+  kc_app_back(&app);
+  CHECK(kc_app_open_card_layout(&app) == KC_OK);
+  kc_panel_begin_event(&panel);
+  CHECK(kc_ui_render(&app, panel.desired, KC_SCREEN_WIDTH, &fonts, &frame));
+  CHECK(kc_panel_present(&panel, &frame.refresh));
+  CHECK(kc_panel_end_event(&panel));
+  CHECK(control_by_id(&frame, "layout.stack"));
+  CHECK(control_by_id(&frame, "layout.layer.0"));
+
+  kc_app_back(&app);
+  CHECK(app.screen == KC_SCREEN_EXPLORE_CARD);
+  CHECK(kc_app_open_editor(&app, front) == KC_OK);
+  kc_panel_begin_event(&panel);
+  CHECK(kc_ui_render(&app, panel.desired, KC_SCREEN_WIDTH, &fonts, &frame));
+  CHECK(kc_panel_present(&panel, &frame.refresh));
+  CHECK(kc_panel_end_event(&panel));
+  CHECK(control_by_id(&frame, "editor.mode"));
+  kc_panel_begin_event(&panel);
+  CHECK(kc_app_editor_insert_text(&app, " edited"));
+  CHECK(kc_ui_render(&app, panel.desired, KC_SCREEN_WIDTH, &fonts, &frame));
+  KcRefreshRequest edit_refresh =
+      kc_ui_refresh_after(&app, KC_SCREEN_EDITOR, KC_ACTION_INSERT_CODEPOINT);
+  CHECK(kc_panel_present(&panel, &edit_refresh));
+  CHECK(kc_panel_end_event(&panel));
+  kc_app_cancel_editor(&app);
+
+  kc_app_request_confirmation(&app, KC_CONFIRM_EXIT_APP);
+  kc_panel_begin_event(&panel);
+  CHECK(kc_ui_render(&app, panel.desired, KC_SCREEN_WIDTH, &fonts, &frame));
+  CHECK(kc_panel_present(&panel, &frame.refresh));
+  CHECK(kc_panel_end_event(&panel));
+  CHECK(control_by_id(&frame, "confirm.cancel"));
+  CHECK(control_by_id(&frame, "confirm.accept"));
+  kc_app_cancel_confirmation(&app);
   kc_panel_destroy(&panel);
   kc_app_close(&app);
   kc_fonts_destroy(&fonts);

@@ -233,3 +233,16 @@ bool kc_ink_has_content(const KcInkDocument *document) {
       return true;
   return false;
 }
+
+bool kc_ink_undo_last_stroke(KcInkDocument *document) {
+  if (!document || document->active_stroke >= 0)
+    return false;
+  for (size_t i = document->stroke_count; i > 0; --i) {
+    KcInkStroke *stroke = &document->strokes[i - 1U];
+    if (!stroke->deleted && stroke->point_count) {
+      stroke->deleted = true;
+      return true;
+    }
+  }
+  return false;
+}

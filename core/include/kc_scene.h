@@ -14,8 +14,6 @@
 
 typedef enum {
   KC_SCENE_STROKE = 1,
-  KC_SCENE_SHAPE = 2,
-  KC_SCENE_TEXT = 3,
 } KcSceneElementKind;
 
 typedef struct {

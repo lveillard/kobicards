@@ -68,13 +68,25 @@ int main(int argc, char **argv) {
       return 1;
   }
   if (!strcmp(argv[4], "explore") || !strcmp(argv[4], "card") ||
-      !strcmp(argv[4], "editor") || !strcmp(argv[4], "newcard")) {
+      !strcmp(argv[4], "editor") || !strcmp(argv[4], "newcard") ||
+      !strcmp(argv[4], "layout") || !strcmp(argv[4], "picker") ||
+      !strcmp(argv[4], "reader")) {
     if (kc_app_open_explore(&app) != KC_OK)
       return 1;
-    if ((!strcmp(argv[4], "card") || !strcmp(argv[4], "editor")) &&
+    if ((!strcmp(argv[4], "card") || !strcmp(argv[4], "editor") ||
+         !strcmp(argv[4], "layout") || !strcmp(argv[4], "picker") ||
+         !strcmp(argv[4], "reader")) &&
         (!app.explore_count ||
          kc_app_select_explore_concept(
              &app, app.explore_concepts[0].concept_id) != KC_OK))
+      return 1;
+    if (!strcmp(argv[4], "layout") && kc_app_open_card_layout(&app) != KC_OK)
+      return 1;
+    if (!strcmp(argv[4], "picker"))
+      kc_app_open_layer_picker(&app, KC_LAYER_TARGET_CELL);
+    if (!strcmp(argv[4], "reader") &&
+        (!app.cell_count ||
+         kc_app_open_text_reader(&app, app.cells[0].layer_id) != KC_OK))
       return 1;
     if (!strcmp(argv[4], "editor") &&
         (!app.cell_count ||
@@ -83,15 +95,20 @@ int main(int argc, char **argv) {
   }
   if (!strcmp(argv[4], "newdeck")) {
     kc_app_back(&app);
-    if (kc_app_begin_create(&app, KC_CREATE_DECK) != KC_OK)
+    if (kc_app_begin_name_task(&app, KC_NAME_NEW_DECK, 0) != KC_OK)
       return 1;
+  } else if (!strcmp(argv[4], "settings")) {
+    if (kc_app_open_deck_settings(&app) != KC_OK)
+      return 1;
+  } else if (!strcmp(argv[4], "confirm")) {
+    kc_app_request_confirmation(&app, KC_CONFIRM_EXIT_APP);
   } else if (!strcmp(argv[4], "newcard")) {
-    if (kc_app_begin_create(&app, KC_CREATE_CONCEPT) != KC_OK)
+    if (kc_app_begin_name_task(&app, KC_NAME_NEW_CONCEPT, 0) != KC_OK)
       return 1;
   } else if (!strcmp(argv[4], "newpath") ||
              !strcmp(argv[4], "builder")) {
     if (kc_app_open_study(&app) != KC_OK ||
-        kc_app_begin_create(&app, KC_CREATE_PROFILE) != KC_OK)
+        kc_app_begin_name_task(&app, KC_NAME_NEW_PROFILE, 0) != KC_OK)
       return 1;
     if (!strcmp(argv[4], "builder")) {
       if (!kc_app_editor_insert_text(&app, "Custom recall") ||

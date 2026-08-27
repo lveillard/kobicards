@@ -18,7 +18,7 @@
 typedef struct {
   const char *key;
   const char *label;
-  KcLayerCapability capability;
+  KcEditorMode default_editor_mode;
   int64_t id;
 } LayerSeed;
 
@@ -70,16 +70,16 @@ static KcResult add_profile(KcDb *db, int64_t deck, const char *key,
 
 static int seed_languages(KcDb *db, const char *path) {
   LayerSeed layers[] = {
-      {"japanese", "(JP) KANJI", KC_LAYER_MIXED, 0},
-      {"kana", "(JP) KANA", KC_LAYER_MIXED, 0},
-      {"romaji", "(JP) ROMAJI", KC_LAYER_TEXT, 0},
-      {"english", "(EN) MEANING", KC_LAYER_MIXED, 0},
-      {"origin", "(JP) ORIGIN", KC_LAYER_MIXED, 0},
-      {"notes-jp", "(JP) NOTES", KC_LAYER_MIXED, 0},
-      {"spanish", "(ES) MEANING", KC_LAYER_MIXED, 0},
-      {"greek", "(EL) MEANING", KC_LAYER_MIXED, 0},
-      {"mnemonic-jp", "(JP) MNEMONIC", KC_LAYER_MIXED, 0},
-      {"mnemonic-gr", "(EL) MNEMONIC", KC_LAYER_MIXED, 0},
+      {"japanese", "(JP) KANJI", KC_EDITOR_MIXED, 0},
+      {"kana", "(JP) KANA", KC_EDITOR_MIXED, 0},
+      {"romaji", "(JP) ROMAJI", KC_EDITOR_TEXT, 0},
+      {"english", "(EN) MEANING", KC_EDITOR_MIXED, 0},
+      {"origin", "(JP) ORIGIN", KC_EDITOR_MIXED, 0},
+      {"notes-jp", "(JP) NOTES", KC_EDITOR_MIXED, 0},
+      {"spanish", "(ES) MEANING", KC_EDITOR_MIXED, 0},
+      {"greek", "(EL) MEANING", KC_EDITOR_MIXED, 0},
+      {"mnemonic-jp", "(JP) MNEMONIC", KC_EDITOR_MIXED, 0},
+      {"mnemonic-gr", "(EL) MNEMONIC", KC_EDITOR_MIXED, 0},
   };
   int64_t deck = 0;
   KcResult result = kc_db_create_deck(db, "languages", "Languages", &deck);
@@ -87,7 +87,7 @@ static int seed_languages(KcDb *db, const char *path) {
     return fail(db, "create languages deck");
   for (size_t i = 0; i < sizeof(layers) / sizeof(layers[0]); ++i) {
     result = kc_db_create_layer(db, deck, layers[i].key, layers[i].label,
-                                layers[i].capability, (int)((i + 1) * 100),
+                                layers[i].default_editor_mode, (int)((i + 1) * 100),
                                 &layers[i].id);
     if (result != KC_OK)
       return fail(db, "create language layer");
@@ -145,7 +145,7 @@ static int seed_languages(KcDb *db, const char *path) {
     char concept_key[40];
     snprintf(concept_key, sizeof(concept_key), "language-%04ld", source_id);
     int64_t concept = 0;
-    result = kc_db_create_concept(db, deck, concept_key, fields[4], fields[1],
+    result = kc_db_create_concept(db, deck, concept_key, fields[5], fields[1],
                                   (int)band, &concept);
     if (result != KC_OK) {
       fclose(file);
@@ -156,8 +156,15 @@ static int seed_languages(KcDb *db, const char *path) {
                             fields[10], fields[11]};
     for (size_t i = 0; i < 10; ++i) {
       /* Personal mnemonic cells are intentionally present but empty. */
-      result = kc_db_put_cell(db, deck, concept, layers[i].id, values[i], NULL,
-                              0, 0, true, (int)((i + 1) * 100));
+      result = kc_db_put_cell(
+          db, deck, concept, layers[i].id,
+          &(KcCellWrite){.plain_text = values[i],
+                         .visible = true,
+                         .sort_key = (int)((i + 1) * 100),
+                         .text_x = 500,
+                         .text_y = 400,
+                         .text_centered = true,
+                         .editor_mode = layers[i].default_editor_mode});
       if (result != KC_OK) {
         fclose(file);
         return fail(db, "create language cell");
@@ -175,20 +182,20 @@ static int seed_languages(KcDb *db, const char *path) {
 
 static int seed_biology(KcDb *db, const char *path) {
   LayerSeed layers[] = {
-      {"structure", "Structure", KC_LAYER_TEXT, 0},
-      {"location", "Location", KC_LAYER_TEXT, 0},
-      {"function", "Function", KC_LAYER_TEXT, 0},
-      {"mechanism", "Mechanism", KC_LAYER_MIXED, 0},
-      {"clue", "How to distinguish it", KC_LAYER_TEXT, 0},
-      {"sketch", "Sketch", KC_LAYER_INK, 0},
-      {"connection", "Connection", KC_LAYER_MIXED, 0},
+      {"structure", "Structure", KC_EDITOR_TEXT, 0},
+      {"location", "Location", KC_EDITOR_TEXT, 0},
+      {"function", "Function", KC_EDITOR_TEXT, 0},
+      {"mechanism", "Mechanism", KC_EDITOR_MIXED, 0},
+      {"clue", "How to distinguish it", KC_EDITOR_TEXT, 0},
+      {"sketch", "Sketch", KC_EDITOR_INK, 0},
+      {"connection", "Connection", KC_EDITOR_MIXED, 0},
   };
   int64_t deck = 0;
   if (kc_db_create_deck(db, "cell-biology", "Cell biology", &deck) != KC_OK)
     return fail(db, "create biology deck");
   for (size_t i = 0; i < 7; ++i)
     if (kc_db_create_layer(db, deck, layers[i].key, layers[i].label,
-                           layers[i].capability, (int)((i + 1) * 100),
+                           layers[i].default_editor_mode, (int)((i + 1) * 100),
                            &layers[i].id) != KC_OK)
       return fail(db, "create biology layer");
   int64_t inputs[] = {layers[0].id, layers[1].id};
@@ -246,9 +253,16 @@ static int seed_biology(KcDb *db, const char *path) {
         fprintf(stderr, "biology cell before concept\n");
         return 1;
       }
-      if (kc_db_put_cell(db, deck, concepts[source_id], layers[layer].id,
-                         fields[3], NULL, 0, 0, true,
-                         (layer + 1) * 100) != KC_OK) {
+      if (kc_db_put_cell(
+              db, deck, concepts[source_id], layers[layer].id,
+              &(KcCellWrite){.plain_text = fields[3],
+                             .visible = true,
+                             .sort_key = (layer + 1) * 100,
+                             .text_x = 500,
+                             .text_y = 400,
+                             .text_centered = true,
+                             .editor_mode =
+                                 layers[layer].default_editor_mode}) != KC_OK) {
         fclose(file);
         return fail(db, "create biology cell");
       }

@@ -26,6 +26,18 @@ static int scalar(sqlite3 *db, const char *sql, int *out) {
   return 0;
 }
 
+static KcResult put_text(KcDb *db, int64_t deck, int64_t concept,
+                         int64_t layer, const char *text, int sort_key) {
+  KcCellWrite cell = {.plain_text = text,
+                      .visible = true,
+                      .sort_key = sort_key,
+                      .text_x = 500,
+                      .text_y = 400,
+                      .text_centered = true,
+                      .editor_mode = KC_EDITOR_TEXT};
+  return kc_db_put_cell(db, deck, concept, layer, &cell);
+}
+
 int main(void) {
   KcDb db;
   CHECK(kc_db_open(&db, ":memory:", true) == KC_OK);
@@ -51,19 +63,17 @@ int main(void) {
   int64_t deck = 0, front = 0, answer = 0, concept = 0, next_concept = 0,
           profile = 0;
   CHECK(kc_db_create_deck(&db, "languages", "Languages", &deck) == KC_OK);
-  CHECK(kc_db_create_layer(&db, deck, "jp", "(JP) KANJI", KC_LAYER_MIXED, 100,
+  CHECK(kc_db_create_layer(&db, deck, "jp", "(JP) KANJI", KC_EDITOR_MIXED, 100,
                            &front) == KC_OK);
-  CHECK(kc_db_create_layer(&db, deck, "es", "(ES) MEANING", KC_LAYER_MIXED,
+  CHECK(kc_db_create_layer(&db, deck, "es", "(ES) MEANING", KC_EDITOR_MIXED,
                            200, &answer) == KC_OK);
   CHECK(kc_db_create_concept(&db, deck, "concept-1", "person", "word", 2,
                              &concept) == KC_OK);
   CHECK(kc_db_create_concept(&db, deck, "concept-2", "next", "word", 3,
                              &next_concept) == KC_OK);
-  CHECK(kc_db_put_cell(&db, deck, concept, front, "人", NULL, 0, 0, true,
-                       100) == KC_OK);
+  CHECK(put_text(&db, deck, concept, front, "人", 100) == KC_OK);
   /* An implemented personal layer may deliberately be empty. */
-  CHECK(kc_db_put_cell(&db, deck, concept, answer, NULL, NULL, 0, 0, true,
-                       200) == KC_OK);
+  CHECK(put_text(&db, deck, concept, answer, NULL, 200) == KC_OK);
   CHECK(kc_db_create_profile(&db, deck, "jp-es", "Japanese → Spanish", 100,
                              &profile) == KC_OK);
   CHECK(kc_db_add_profile_layer(&db, deck, profile, "input", front, 100) ==
@@ -85,14 +95,24 @@ int main(void) {
         count == 1);
   CHECK(profiles[0].profile_id == profile);
   CHECK(kc_db_get_cells(&db, concept, cells, 4, &count) == KC_OK && count == 2);
+  CHECK(cells[0].layer_id == front && cells[0].editor_mode == KC_EDITOR_TEXT);
+  KcLayerRow layer_rows[4];
+  CHECK(kc_db_list_layers(&db, deck, layer_rows, 4, &count) == KC_OK &&
+        count == 2 && layer_rows[0].default_editor_mode == KC_EDITOR_MIXED);
   CHECK(kc_db_list_concepts(&db, deck, 0, queue, 4, &count) == KC_OK &&
         count == 2 && queue[0].concept_id == concept);
-  CHECK(kc_db_review_queue(&db, profile, 1000000, true, 4, queue, 4, &count) ==
+  CHECK(kc_db_study_queue(&db, profile, 1000000, true, KC_QUEUE_SCHEDULED, 4,
+                          queue, 4, &count) ==
             KC_OK &&
         count == 0);
-  CHECK(kc_db_put_cell(&db, deck, concept, answer, "persona", NULL, 0, 0,
-                       true, 200) == KC_OK);
-  CHECK(kc_db_review_queue(&db, profile, 1000000, true, 4, queue, 4, &count) ==
+  CHECK(put_text(&db, deck, concept, answer, "persona", 200) == KC_OK);
+  CHECK(kc_db_search_concepts(&db, deck, "persona", 0, queue, 4, &count) ==
+            KC_OK &&
+        count == 1 && queue[0].concept_id == concept);
+  CHECK(kc_db_search_concepts(&db, deck, "人", 0, queue, 4, &count) == KC_OK &&
+        count == 1 && queue[0].concept_id == concept);
+  CHECK(kc_db_study_queue(&db, profile, 1000000, true, KC_QUEUE_SCHEDULED, 4,
+                          queue, 4, &count) ==
             KC_OK &&
         count == 1);
   CHECK(queue[0].concept_id == concept && queue[0].band == 2);
@@ -131,12 +151,24 @@ int main(void) {
         value == 1);
   CHECK(scalar(db.handle, "SELECT count(*) FROM review_events", &value) == 0 &&
         value == 1);
-  CHECK(kc_db_put_cell(&db, deck, concept, answer, "persona", NULL, 0, 0,
-                       true, 200) == KC_OK);
+  CHECK(put_text(&db, deck, concept, answer, "persona", 200) == KC_OK);
   CHECK(scalar(db.handle, "SELECT count(*) FROM review_states", &value) == 0 &&
         value == 1);
-  CHECK(kc_db_put_cell(&db, deck, concept, answer, "persona editada", NULL, 0,
-                       0, true, 200) == KC_OK);
+  KcCellWrite moved = {.plain_text = "persona",
+                       .visible = true,
+                       .sort_key = 200,
+                       .text_x = 250,
+                       .text_y = 700,
+                       .text_centered = false,
+                       .editor_mode = KC_EDITOR_MIXED};
+  CHECK(kc_db_put_cell(&db, deck, concept, answer, &moved) == KC_OK);
+  CHECK(scalar(db.handle, "SELECT count(*) FROM review_states", &value) == 0 &&
+        value == 1);
+  CHECK(scalar(db.handle,
+               "SELECT revision FROM cells WHERE layer_id=2 AND concept_id=1",
+               &value) == 0 &&
+        value == 2);
+  CHECK(put_text(&db, deck, concept, answer, "persona editada", 200) == KC_OK);
   CHECK(scalar(db.handle, "SELECT count(*) FROM review_states", &value) == 0 &&
         value == 0);
   CHECK(kc_db_undo_operation(&db, operation, 1001000) == KC_OK);
@@ -159,6 +191,20 @@ int main(void) {
   CHECK(kc_db_check(&db, true) == KC_OK);
 
   kc_db_close(&db);
+
+  KcDb unknown;
+  CHECK(kc_db_open(&unknown, ":memory:", true) == KC_OK);
+  CHECK(sqlite3_exec(unknown.handle, "CREATE TABLE foreign_data(value TEXT)",
+                     NULL, NULL, NULL) == SQLITE_OK);
+  CHECK(kc_db_create_schema(&unknown) == KC_ERR_CONFLICT);
+  CHECK(scalar(unknown.handle,
+               "SELECT count(*) FROM sqlite_schema WHERE type='table' AND "
+               "name='foreign_data'",
+               &value) == 0 &&
+        value == 1);
+  CHECK(scalar(unknown.handle, "PRAGMA application_id", &value) == 0 &&
+        value == 0);
+  kc_db_close(&unknown);
   puts("kc_db_test: ok");
   return 0;
 }

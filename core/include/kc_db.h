@@ -23,10 +23,15 @@ typedef enum {
 } KcResult;
 
 typedef enum {
-  KC_LAYER_TEXT = 0,
-  KC_LAYER_INK = 1,
-  KC_LAYER_MIXED = 2,
-} KcLayerCapability;
+  KC_EDITOR_TEXT = 0,
+  KC_EDITOR_INK = 1,
+  KC_EDITOR_MIXED = 2,
+} KcEditorMode;
+
+typedef enum {
+  KC_QUEUE_SCHEDULED,
+  KC_QUEUE_ALL_ELIGIBLE,
+} KcQueuePolicy;
 
 typedef struct {
   int64_t deck_id;
@@ -82,7 +87,7 @@ typedef struct {
   int64_t layer_id;
   char layer_key[KC_KEY_CAP];
   char label[KC_LABEL_CAP];
-  KcLayerCapability capability;
+  KcEditorMode default_editor_mode;
   int sort_key;
 } KcLayerRow;
 
@@ -90,8 +95,6 @@ typedef struct {
   int64_t profile_id;
   char profile_key[KC_KEY_CAP];
   char name[KC_LABEL_CAP];
-  double desired_retention;
-  int new_output_quota;
   int unlocked_band;
   int task_revision;
 } KcProfileRow;
@@ -114,8 +117,24 @@ typedef struct {
   bool visible;
   int sort_key;
   int64_t revision;
-  KcLayerCapability capability;
+  KcEditorMode editor_mode;
+  int text_x;
+  int text_y;
+  bool text_centered;
 } KcCellRow;
+
+typedef struct {
+  const char *plain_text;
+  const void *scene;
+  size_t scene_size;
+  int scene_version;
+  bool visible;
+  int sort_key;
+  int text_x;
+  int text_y;
+  bool text_centered;
+  KcEditorMode editor_mode;
+} KcCellWrite;
 
 KcResult kc_db_open(KcDb *db, const char *path, bool create);
 void kc_db_close(KcDb *db);
@@ -133,9 +152,13 @@ void kc_db_rollback(KcDb *db);
 
 KcResult kc_db_create_deck(KcDb *db, const char *deck_key, const char *title,
                            int64_t *deck_id);
+KcResult kc_db_update_deck(KcDb *db, int64_t deck_id, const char *title);
 KcResult kc_db_create_layer(KcDb *db, int64_t deck_id, const char *layer_key,
-                            const char *label, KcLayerCapability capability,
+                            const char *label, KcEditorMode default_editor_mode,
                             int sort_key, int64_t *layer_id);
+KcResult kc_db_update_layer(KcDb *db, int64_t deck_id, int64_t layer_id,
+                            const char *label,
+                            KcEditorMode default_editor_mode);
 KcResult kc_db_create_concept(KcDb *db, int64_t deck_id,
                               const char *concept_key,
                               const char *canonical_key, const char *kind,
@@ -143,9 +166,10 @@ KcResult kc_db_create_concept(KcDb *db, int64_t deck_id,
 KcResult kc_db_set_concept_layout(KcDb *db, int64_t deck_id, int64_t concept_id,
                                   const char *mode);
 KcResult kc_db_put_cell(KcDb *db, int64_t deck_id, int64_t concept_id,
-                        int64_t layer_id, const char *plain_text,
-                        const void *scene, size_t scene_size, int scene_version,
-                        bool visible, int sort_key);
+                        int64_t layer_id, const KcCellWrite *cell);
+KcResult kc_db_set_cell_visible(KcDb *db, int64_t deck_id,
+                                int64_t concept_id, int64_t layer_id,
+                                bool visible);
 KcResult kc_db_create_profile(KcDb *db, int64_t deck_id,
                               const char *profile_key, const char *name,
                               int sort_key, int64_t *profile_id);
@@ -172,16 +196,20 @@ KcResult kc_db_list_profiles(KcDb *db, int64_t deck_id, int offset,
 KcResult kc_db_list_concepts(KcDb *db, int64_t deck_id, int offset,
                              KcConceptRow *rows, size_t capacity,
                              size_t *count);
+KcResult kc_db_search_concepts(KcDb *db, int64_t deck_id, const char *query,
+                               int offset, KcConceptRow *rows,
+                               size_t capacity, size_t *count);
 KcResult kc_db_list_profile_layers(KcDb *db, int64_t profile_id,
                                    const char *role, KcLayerRow *rows,
                                    size_t capacity, size_t *count);
-KcResult kc_db_list_due_outputs(KcDb *db, int64_t profile_id,
-                                int64_t concept_id, int64_t now_ms,
-                                bool include_new, KcLayerRow *rows,
-                                size_t capacity, size_t *count);
-KcResult kc_db_review_queue(KcDb *db, int64_t profile_id, int64_t now_ms,
-                            bool include_new, int limit, KcConceptRow *rows,
-                            size_t capacity, size_t *count);
+KcResult kc_db_list_study_outputs(KcDb *db, int64_t profile_id,
+                                  int64_t concept_id, int64_t now_ms,
+                                  bool include_new, KcQueuePolicy policy,
+                                  KcLayerRow *rows, size_t capacity,
+                                  size_t *count);
+KcResult kc_db_study_queue(KcDb *db, int64_t profile_id, int64_t now_ms,
+                           bool include_new, KcQueuePolicy policy, int limit,
+                           KcConceptRow *rows, size_t capacity, size_t *count);
 KcResult kc_db_get_cells(KcDb *db, int64_t concept_id, KcCellRow *rows,
                          size_t capacity, size_t *count);
 KcResult kc_db_read_cell(KcDb *db, int64_t deck_id, int64_t concept_id,

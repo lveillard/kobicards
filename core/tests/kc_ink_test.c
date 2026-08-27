@@ -58,6 +58,9 @@ int main(void) {
   CHECK(decoded.strokes[0].style == 3 &&
         decoded.strokes[0].pressure_mode == 2);
   CHECK(decoded.points[1].x == 30 && decoded.points[1].pressure == 4321);
+  CHECK(kc_ink_undo_last_stroke(&decoded));
+  CHECK(!kc_ink_has_content(&decoded));
+  CHECK(!kc_ink_undo_last_stroke(&decoded));
   scene[12] ^= 1U;
   CHECK(
       !kc_scene_decode_ink(scene, scene_size, &decoded, error, sizeof(error)));

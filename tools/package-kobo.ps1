@@ -22,6 +22,8 @@ if (Test-Path -LiteralPath $stage) {
 New-Item -ItemType Directory -Path (Join-Path $app "data") -Force | Out-Null
 New-Item -ItemType Directory -Path (Join-Path $app "fonts") -Force | Out-Null
 New-Item -ItemType Directory -Path (Join-Path $app "logs") -Force | Out-Null
+Copy-Item -LiteralPath (Join-Path $repo "tools\install-kobo.ps1") `
+    -Destination (Join-Path $stage "install-kobo.ps1")
 
 Copy-Item -LiteralPath $Binary -Destination (Join-Path $app "kobicards")
 Copy-Item -LiteralPath (Join-Path $repo "packaging\kobo\launch.sh") -Destination (Join-Path $app "launch.sh")
@@ -45,5 +47,6 @@ $archive = Join-Path $repo "dist\kobicards-kobo.zip"
 if (Test-Path -LiteralPath $archive) {
     Remove-Item -LiteralPath $archive -Force
 }
-Compress-Archive -Path (Join-Path $stage "*") -DestinationPath $archive
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+[System.IO.Compression.ZipFile]::CreateFromDirectory($stage, $archive)
 Write-Host "Package: $archive"

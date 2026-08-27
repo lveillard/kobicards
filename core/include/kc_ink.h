@@ -53,5 +53,6 @@ void kc_ink_end_stroke(KcInkDocument *document);
 size_t kc_ink_erase_strokes(KcInkDocument *document, int x, int y, int radius);
 size_t kc_ink_erase_pixels(KcInkDocument *document, int x, int y, int radius);
 bool kc_ink_has_content(const KcInkDocument *document);
+bool kc_ink_undo_last_stroke(KcInkDocument *document);
 
 #endif

@@ -75,6 +75,19 @@ endif()
 add_executable(kc_seed tools/seed.c)
 target_link_libraries(kc_seed PRIVATE kc_core)
 
+if(BUILD_TESTING)
+    add_executable(kc_seed_test tools/seed_test.c)
+    target_link_libraries(kc_seed_test PRIVATE kc_sqlite)
+    set(KC_TEST_SEED_DB "${CMAKE_BINARY_DIR}/kobicards-test-seed.sqlite")
+    add_test(NAME kc_seed_build COMMAND kc_seed
+        ${KC_TEST_SEED_DB}
+        ${CMAKE_SOURCE_DIR}/app/assets/data/japanese_starter.tsv
+        ${CMAKE_SOURCE_DIR}/app/assets/data/biology_cell_demo.tsv)
+    set_tests_properties(kc_seed_build PROPERTIES FIXTURES_SETUP seeded_database)
+    add_test(NAME kc_seed_test COMMAND kc_seed_test ${KC_TEST_SEED_DB})
+    set_tests_properties(kc_seed_test PROPERTIES FIXTURES_REQUIRED seeded_database)
+endif()
+
 add_executable(kc_render_preview
     app/src/kc_app.c
     app/src/kc_ui.c

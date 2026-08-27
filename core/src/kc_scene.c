@@ -96,12 +96,6 @@ bool kc_scene_validate(const void *data, size_t size, KcSceneView *view,
       if ((flags & 0xffU) > 4U || ((flags >> 8U) & 0xffU) > 2U ||
           (flags & 0xffff0000U) != 0)
         return fail(error, error_capacity, "invalid stroke style");
-    } else if (kind == KC_SCENE_SHAPE) {
-      if (payload_count != 0 || record_size != KC_SCENE_RECORD_SIZE)
-        return fail(error, error_capacity, "invalid shape payload");
-    } else if (kind == KC_SCENE_TEXT) {
-      if (record_size != KC_SCENE_RECORD_SIZE + payload_count)
-        return fail(error, error_capacity, "invalid text payload");
     } else {
       return fail(error, error_capacity, "unknown scene element");
     }

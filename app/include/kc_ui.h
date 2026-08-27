@@ -32,6 +32,7 @@ typedef enum {
   KC_ACTION_SET_INK_COLOR,
   KC_ACTION_CHANGE_BRUSH_SIZE,
   KC_ACTION_CHANGE_SESSION_LIMIT,
+  KC_ACTION_SET_SESSION_MODE,
   KC_ACTION_TOGGLE_INCLUDE_NEW,
   KC_ACTION_TOGGLE_SHUFFLE,
   KC_ACTION_EXIT,
@@ -40,12 +41,22 @@ typedef enum {
   KC_ACTION_INSERT_CODEPOINT,
   KC_ACTION_BACKSPACE,
   KC_ACTION_OPEN_STUDY,
+  KC_ACTION_OPEN_DECK_SETTINGS,
+  KC_ACTION_RENAME_DECK,
+  KC_ACTION_ADD_LAYER,
+  KC_ACTION_RENAME_LAYER,
+  KC_ACTION_CYCLE_LAYER_DEFAULT_MODE,
+  KC_ACTION_PAGE_DECK_LAYERS,
   KC_ACTION_OPEN_EXPLORE,
   KC_ACTION_PAGE_EXPLORE,
+  KC_ACTION_SEARCH,
+  KC_ACTION_CLEAR_SEARCH,
   KC_ACTION_SELECT_CONCEPT,
   KC_ACTION_SELECT_CELL,
   KC_ACTION_EDIT_CELL,
   KC_ACTION_EXIT_SESSION,
+  KC_ACTION_CONFIRM,
+  KC_ACTION_CANCEL_CONFIRMATION,
   KC_ACTION_TOGGLE_KEYBOARD_SHIFT,
   KC_ACTION_NEW_DECK,
   KC_ACTION_NEW_CONCEPT,
@@ -59,6 +70,23 @@ typedef enum {
   KC_ACTION_PAGE_PROFILES,
   KC_ACTION_EDIT_PROFILE,
   KC_ACTION_TOGGLE_CARD_LAYOUT,
+  KC_ACTION_OPEN_CARD_LAYOUT,
+  KC_ACTION_TOGGLE_CELL_VISIBLE,
+  KC_ACTION_PAGE_STACK,
+  KC_ACTION_PAGE_CARD_LAYOUT,
+  KC_ACTION_OPEN_TEXT_READER,
+  KC_ACTION_PAGE_TEXT,
+  KC_ACTION_SET_ATTEMPT_MODE,
+  KC_ACTION_CLEAR_ATTEMPT,
+  KC_ACTION_UNDO_INK,
+  KC_ACTION_USE_ATTEMPT_TEXT,
+  KC_ACTION_OPEN_INK_SETTINGS,
+  KC_ACTION_CLOSE_INK_SETTINGS,
+  KC_ACTION_OPEN_LAYER_PICKER,
+  KC_ACTION_PAGE_LAYER_PICKER,
+  KC_ACTION_PLACE_TEXT,
+  KC_ACTION_TOGGLE_TEXT_ALIGNMENT,
+  KC_ACTION_CYCLE_EDITOR_MODE,
 } KcAction;
 
 typedef struct {
@@ -90,8 +118,12 @@ bool kc_ui_render(const KcApp *app, uint32_t *pixels, int stride,
                   KcFonts *fonts, KcUiFrame *frame);
 bool kc_ui_render_live_ink(const KcApp *app, uint32_t *pixels, int stride,
                            KcRect *dirty);
+bool kc_ui_render_ink_canvas(const KcApp *app, uint32_t *pixels, int stride,
+                             KcRect *dirty);
 const KcControl *kc_ui_hit_test(const KcUiFrame *frame, int x, int y);
 KcResult kc_ui_activate(KcApp *app, const KcControl *control, int64_t now_ms,
                         int study_day);
+KcRefreshRequest kc_ui_refresh_after(const KcApp *app, KcScreen previous,
+                                     KcAction action);
 
 #endif

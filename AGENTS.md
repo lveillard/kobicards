@@ -34,6 +34,9 @@ ctest --test-dir build -C Release --output-on-failure
 node uitest/web/smoke.test.mjs
 ```
 
+Launcher changes also require `packaging/kobo/test-launcher.sh` in Alpine;
+packaging or installer changes require `packaging/kobo/test-installer.ps1`.
+
 Changes to data or schema must also regenerate a seed and pass full integrity,
 foreign-key and semantic checks. Changes to rendering must include a host
 scenario or golden. Changes to refresh behavior must pass the dirty-region
