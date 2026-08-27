@@ -1,0 +1,99 @@
+third_party/sqlite/README.md
+  s_4ec43eade76680::t_1fecc9cd3f1e58 1-13
+.gitattributes
+  s_4ec43eade76680::t_6fea7bd29be4de 1-14
+AGENTS.md
+  s_a4b5c66b942d41::t_cfe7384683155d 1-53
+CMakeLists.txt
+  s_a4b5c66b942d41::t_2edc37a214f299 1-100
+README.md
+  s_a4b5c66b942d41::t_bfcc860edb9d8d 1-51
+app/assets/data/README.md
+  s_a4b5c66b942d41::t_a64abc1de7e2e9 1-24
+app/assets/data/biology_cell_demo.tsv
+  s_4ec43eade76680::t_951bbed277618a 1-141
+app/assets/data/japanese_starter.tsv
+  s_4ec43eade76680::t_0f830f183898f6 1-501
+app/assets/fonts/OFL-Noto-CJK.txt
+  s_4ec43eade76680::t_e67c749ee98db4 1-92
+app/assets/fonts/OFL-Noto-Sans.txt
+  s_4ec43eade76680::t_05008e85aed2d6 1-93
+app/include/kc_app.h
+  s_4ec43eade76680::t_7658a310fffd51 1-65
+app/include/kc_platform.h
+  s_4ec43eade76680::t_43f618b19c161f 1-76
+app/include/kc_ui.h
+  s_4ec43eade76680::t_0a6e3959ee4786 1-57
+app/src/kc_app.c
+  s_4ec43eade76680::t_01ef797648325c 1-201
+app/src/kc_ui.c
+  s_4ec43eade76680::t_20de9daaf71515 1-473
+app/tests/kc_app_test.c
+  s_4ec43eade76680::t_d4ee41e614fed1 1-54
+core/include/kc_db.h
+  s_4ec43eade76680::t_36179134e527b8 1-169
+core/include/kc_scene.h
+  s_4ec43eade76680::t_c521bde386c391 1-30
+core/include/kc_scheduler.h
+  s_4ec43eade76680::t_e09c3564572b8d 1-20
+core/src/kc_db.c
+  s_4ec43eade76680::t_db40d1d7cdc0bb 1-1251
+core/src/kc_scene.c
+  s_4ec43eade76680::t_e7dcfecf0f76c6 1-61
+core/src/kc_scheduler.c
+  s_4ec43eade76680::t_43b28577ed49b2 1-55
+core/tests/kc_db_test.c
+  s_4ec43eade76680::t_208be88b170507 1-129
+docs/architecture.md
+  s_a4b5c66b942d41::t_c87d9a800c8bd9 1-20
+simulator/include/kc_panel.h
+  s_4ec43eade76680::t_da88ebb28903d2 1-27
+simulator/src/kc_panel.c
+  s_4ec43eade76680::t_65e3929734bdcb 1-110
+simulator/src/main.c
+  s_4ec43eade76680::t_37e965d3d35078 1-138
+simulator/tests/kc_panel_test.c
+  s_4ec43eade76680::t_e6586085959ca2 1-35
+simulator/tests/kc_ui_test.c
+  s_4ec43eade76680::t_ebebbc05d9f8e3 1-61
+third_party/sqlite/sqlite3.c
+  s_4ec43eade76680::t_40b4e5f4ed49f2 1-269649
+third_party/sqlite/sqlite3.h
+  s_4ec43eade76680::t_a2c41dfa464676 1-14349
+third_party/sqlite/sqlite3ext.h
+  s_4ec43eade76680::t_fb37527d4dfbed 1-739
+third_party/stb/LICENSE
+  s_4ec43eade76680::t_c59f7189b9f018 1-37
+third_party/stb/stb_truetype.h
+  s_4ec43eade76680::t_8b0fa9b5149dc9 1-5079
+tools/render_preview.c
+  s_4ec43eade76680::t_7e2642eca81fd6 1-88
+tools/seed.c
+  s_4ec43eade76680::t_4e8683fcb18174 1-306
+uitest/web/README.md
+  s_4ec43eade76680::t_dd5ffc357dc4b2 1-15
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.16",
+  "base_commit_sha": "8454159923a5c96b6b57d737a18de354e06098ae",
+  "prompts": {},
+  "sessions": {
+    "s_4ec43eade76680": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a03af1-d9dc-7a83-8ebf-97a91d26a696",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Loic Veillard <l.veillard@gmail.com>"
+    },
+    "s_a4b5c66b942d41": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a043e9-b789-7071-83a9-e9d67401a937",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Loic Veillard <l.veillard@gmail.com>"
+    }
+  }
+}
