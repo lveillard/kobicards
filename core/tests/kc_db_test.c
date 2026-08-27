@@ -1,0 +1,129 @@
+#include "kc_db.h"
+#include "sqlite3.h"
+
+#include <stdio.h>
+#include <string.h>
+
+#define CHECK(condition)                                                       \
+  do {                                                                         \
+    if (!(condition)) {                                                        \
+      fprintf(stderr, "CHECK failed at %s:%d: %s\n", __FILE__, __LINE__,       \
+              #condition);                                                     \
+      return 1;                                                                \
+    }                                                                          \
+  } while (0)
+
+static int scalar(sqlite3 *db, const char *sql, int *out) {
+  sqlite3_stmt *statement = NULL;
+  if (sqlite3_prepare_v2(db, sql, -1, &statement, NULL) != SQLITE_OK)
+    return 1;
+  if (sqlite3_step(statement) != SQLITE_ROW) {
+    sqlite3_finalize(statement);
+    return 1;
+  }
+  *out = sqlite3_column_int(statement, 0);
+  sqlite3_finalize(statement);
+  return 0;
+}
+
+int main(void) {
+  KcDb db;
+  CHECK(kc_db_open(&db, ":memory:", true) == KC_OK);
+  CHECK(kc_db_create_schema(&db) == KC_OK);
+  CHECK(kc_db_check(&db, true) == KC_OK);
+  int value = 0;
+  CHECK(scalar(db.handle,
+               "SELECT count(*) FROM sqlite_schema WHERE type='table' AND name "
+               "NOT LIKE 'sqlite_%'",
+               &value) == 0);
+  CHECK(value == 9);
+
+  int64_t deck = 0, front = 0, answer = 0, concept = 0, profile = 0;
+  CHECK(kc_db_create_deck(&db, "languages", "Idiomas", &deck) == KC_OK);
+  CHECK(kc_db_create_layer(&db, deck, "jp", "(JP) KANJI", KC_LAYER_MIXED, 100,
+                           &front) == KC_OK);
+  CHECK(kc_db_create_layer(&db, deck, "es", "(ES) SIGNIFICADO", KC_LAYER_MIXED,
+                           200, &answer) == KC_OK);
+  CHECK(kc_db_create_concept(&db, deck, "concept-1", "person", "word", 2,
+                             &concept) == KC_OK);
+  CHECK(kc_db_put_cell(&db, deck, concept, front, "人", NULL, 0, 0, true,
+                       100) == KC_OK);
+  /* An implemented personal layer may deliberately be empty. */
+  CHECK(kc_db_put_cell(&db, deck, concept, answer, NULL, NULL, 0, 0, true,
+                       200) == KC_OK);
+  CHECK(kc_db_create_profile(&db, deck, "jp-es", "Japonés → español", 100,
+                             &profile) == KC_OK);
+  CHECK(kc_db_add_profile_layer(&db, deck, profile, "input", front, 100) ==
+        KC_OK);
+  CHECK(kc_db_add_profile_layer(&db, deck, profile, "output", answer, 100) ==
+        KC_OK);
+  CHECK(kc_db_validate_profile(&db, profile) == KC_OK);
+  CHECK(sqlite3_exec(db.handle, "UPDATE study_profiles SET unlocked_band=2",
+                     NULL, NULL, NULL) == SQLITE_OK);
+
+  KcDeckRow decks[4];
+  KcProfileRow profiles[4];
+  KcCellRow cells[4];
+  KcConceptRow queue[4];
+  size_t count = 0;
+  CHECK(kc_db_list_decks(&db, 0, decks, 4, &count) == KC_OK && count == 1);
+  CHECK(decks[0].deck_id == deck && !strcmp(decks[0].deck_key, "languages"));
+  CHECK(kc_db_list_profiles(&db, deck, profiles, 4, &count) == KC_OK &&
+        count == 1);
+  CHECK(profiles[0].profile_id == profile);
+  CHECK(kc_db_get_cells(&db, concept, cells, 4, &count) == KC_OK && count == 2);
+  CHECK(kc_db_review_queue(&db, profile, 1000000, true, 4, queue, 4, &count) ==
+            KC_OK &&
+        count == 1);
+  CHECK(queue[0].concept_id == concept && queue[0].band == 2);
+
+  KcReviewTransition transition = {0};
+  transition.key = (KcReviewKey){deck, concept, profile, answer};
+  transition.after = (KcReviewState){
+      .due_at_ms = 2000000,
+      .last_review_at_ms = 1000000,
+      .stability_days = 1.0,
+      .difficulty = 5.0,
+      .reps = 1,
+      .last_rating = 2,
+      .scheduler_state = 1,
+      .scheduler_version = 4,
+      .cell_revision = 1,
+  };
+  transition.event_kind = "rating";
+  transition.rating = 2;
+  transition.introduced = true;
+  int64_t operation = 0;
+  CHECK(kc_db_record_review(&db, 1000000, 20260827, 1200, &transition, 1,
+                            &operation) == KC_OK);
+  CHECK(operation == 1);
+  bool state_exists = false;
+  KcReviewState loaded_state;
+  CHECK(kc_db_get_review_state(&db, transition.key, &loaded_state,
+                               &state_exists) == KC_OK);
+  CHECK(state_exists && loaded_state.reps == 1 &&
+        loaded_state.due_at_ms == 2000000);
+  CHECK(scalar(db.handle, "SELECT count(*) FROM review_states", &value) == 0 &&
+        value == 1);
+  CHECK(scalar(db.handle, "SELECT count(*) FROM review_events", &value) == 0 &&
+        value == 1);
+  CHECK(kc_db_undo_operation(&db, operation, 1001000) == KC_OK);
+  CHECK(scalar(db.handle, "SELECT count(*) FROM review_states", &value) == 0 &&
+        value == 0);
+  CHECK(scalar(db.handle, "SELECT count(*) FROM review_events", &value) == 0 &&
+        value == 2);
+  CHECK(kc_db_undo_operation(&db, operation, 1002000) == KC_ERR_CONFLICT);
+
+  int64_t inputs[] = {answer};
+  int64_t outputs[] = {front};
+  CHECK(kc_db_redefine_profile(&db, profile, inputs, 1, outputs, 1) == KC_OK);
+  CHECK(kc_db_validate_profile(&db, profile) == KC_OK);
+  CHECK(scalar(db.handle, "SELECT task_revision FROM study_profiles", &value) ==
+            0 &&
+        value == 2);
+  CHECK(kc_db_check(&db, true) == KC_OK);
+
+  kc_db_close(&db);
+  puts("kc_db_test: ok");
+  return 0;
+}

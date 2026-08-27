@@ -1,0 +1,14 @@
+/build/
+/build-*/
+/dist/
+/.cache/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.log
+*.obj
+*.exe
+.DS_Store
+.vs/
+CMakeUserPresets.json

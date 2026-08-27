@@ -1,0 +1,27 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  host:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build -DBUILD_TESTING=ON -DCMAKE_BUILD_TYPE=Release
+      - name: Build
+        run: cmake --build build --parallel
+      - name: Test C
+        run: ctest --test-dir build --output-on-failure
+      - name: Build and validate seed
+        run: >-
+          build/kc_seed build/kobicards-seed.sqlite
+          app/assets/data/japanese_starter.tsv
+          app/assets/data/biology_cell_demo.tsv
+      - name: Test web UX lab
+        run: node uitest/web/smoke.test.mjs

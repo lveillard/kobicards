@@ -1,0 +1,141 @@
+# A non-language deck used to probe multi-layer routes, sparse cards and layouts.
+concept	1	structure	plasma-membrane	active
+cell	1	structure	Membrana plasmática
+cell	1	location	Límite de la célula; rodea el citoplasma.
+cell	1	function	Controla el intercambio y mantiene un medio interno distinto.
+cell	1	mechanism	La bicapa crea una barrera selectiva; proteínas y gradientes regulan el paso.
+cell	1	clue	Es una frontera dinámica, no una pared rígida ni una simple envoltura.
+cell	1	connection	Homeostasis: separa compartimentos y permite señalización.
+concept	2	structure	phospholipid-bilayer	active
+cell	2	structure	Bicapa de fosfolípidos
+cell	2	location	Base estructural de las membranas celulares.
+cell	2	function	Forma una barrera autosellante para moléculas polares e iones.
+cell	2	mechanism	Las cabezas hidrófilas miran al agua y las colas hidrófobas quedan enfrentadas.
+cell	2	clue	Dos hojas con colas hacia dentro; es fluida y asimétrica.
+cell	2	connection	El colesterol y los tipos de lípido modulan su fluidez.
+concept	3	structure	membrane-protein	active
+cell	3	structure	Proteína transmembrana
+cell	3	location	Atraviesa una bicapa lipídica una o varias veces.
+cell	3	function	Transporta, recibe señales, adhiere o cataliza reacciones.
+cell	3	mechanism	Los segmentos hidrófobos contactan con las colas lipídicas; los dominios acuosos quedan expuestos.
+cell	3	clue	Cruza toda la membrana; una proteína periférica sólo se asocia a una cara.
+cell	3	connection	Los receptores convierten una señal exterior en una respuesta intracelular.
+concept	4	structure	cytosol	active
+cell	4	structure	Citosol
+cell	4	location	Fase acuosa del citoplasma, fuera de los orgánulos membranosos.
+cell	4	function	Medio de muchas rutas metabólicas y del movimiento de moléculas.
+cell	4	mechanism	Agua, iones, metabolitos y proteínas forman un entorno concentrado y regulado.
+cell	4	clue	No equivale a citoplasma: el citoplasma también incluye orgánulos y citoesqueleto.
+cell	4	connection	La glucólisis ocurre principalmente en el citosol.
+concept	5	structure	nucleus	active
+cell	5	structure	Núcleo
+cell	5	location	Compartimento rodeado por una doble envoltura en células eucariotas.
+cell	5	function	Almacena el genoma y organiza replicación y transcripción.
+cell	5	mechanism	La envoltura separa procesos; los poros controlan el tráfico de ARN y proteínas.
+cell	5	clue	Contiene cromatina y nucléolo; no es el lugar principal de traducción.
+cell	5	connection	La envoltura externa continúa con el retículo endoplasmático.
+concept	6	structure	nuclear-pore	active
+cell	6	structure	Complejo del poro nuclear
+cell	6	location	Atraviesa las dos membranas de la envoltura nuclear.
+cell	6	function	Selecciona el transporte entre núcleo y citoplasma.
+cell	6	mechanism	Moléculas pequeñas difunden; cargas grandes usan señales, receptores y el gradiente de Ran.
+cell	6	clue	Es una gran puerta proteica, no un agujero permanentemente abierto.
+cell	6	connection	El ARN mensajero debe cruzarlo antes de ser traducido.
+concept	7	structure	nucleolus	active
+cell	7	structure	Nucléolo
+cell	7	location	Región densa sin membrana dentro del núcleo.
+cell	7	function	Produce ARN ribosómico y ensambla subunidades ribosómicas.
+cell	7	mechanism	Concentra genes de rRNA, transcritos y proteínas mediante organización biomolecular.
+cell	7	clue	Se ve dentro del núcleo, pero no está rodeado por una membrana propia.
+cell	7	connection	Las subunidades salen por los poros y completan ribosomas en el citoplasma.
+concept	8	structure	ribosome	active
+cell	8	structure	Ribosoma
+cell	8	location	Libre en citosol o unido a la cara citosólica del retículo rugoso.
+cell	8	function	Traduce ARN mensajero para fabricar polipéptidos.
+cell	8	mechanism	El rRNA posiciona mRNA y tRNA y cataliza la formación del enlace peptídico.
+cell	8	clue	No tiene membrana; consta de una subunidad grande y otra pequeña.
+cell	8	connection	Su destino libre o unido depende de la señal del polipéptido naciente.
+concept	9	structure	rough-er	active
+cell	9	structure	Retículo endoplasmático rugoso
+cell	9	location	Red membranosa continua con la envoltura nuclear; ribosomas en la cara citosólica.
+cell	9	function	Sintetiza y comienza a plegar proteínas secretadas, de membrana y lisosomales.
+cell	9	mechanism	Una señal dirige el ribosoma al translocón y la cadena entra mientras se traduce.
+cell	9	clue	Aspecto rugoso por ribosomas; sus cisternas se distinguen del retículo liso tubular.
+cell	9	connection	Envía carga en vesículas hacia el Golgi.
+concept	10	structure	smooth-er	active
+cell	10	structure	Retículo endoplasmático liso
+cell	10	location	Red tubular membranosa sin ribosomas adheridos.
+cell	10	function	Sintetiza lípidos, participa en detoxificación y almacena calcio según el tipo celular.
+cell	10	mechanism	Enzimas de su membrana modifican lípidos y compuestos; bombas concentran Ca²⁺ en la luz.
+cell	10	clue	Tubular y sin puntos ribosómicos; no procesa proteínas secretadas como función principal.
+cell	10	connection	En músculo se especializa como retículo sarcoplásmico.
+concept	11	structure	golgi	active
+cell	11	structure	Aparato de Golgi
+cell	11	location	Pilas de cisternas entre el retículo endoplasmático y destinos de secreción.
+cell	11	function	Modifica, clasifica y empaqueta proteínas y lípidos.
+cell	11	mechanism	La carga progresa desde la cara cis hacia la trans mientras enzimas y vesículas mantienen la organización.
+cell	11	clue	Pilas aplanadas con polaridad cis-trans; no tiene ribosomas adheridos.
+cell	11	connection	La red trans-Golgi dirige carga a membrana, endosomas o lisosomas.
+concept	12	structure	lysosome	active
+cell	12	structure	Lisosoma
+cell	12	location	Compartimento membranoso del sistema endosomal en células animales.
+cell	12	function	Degrada macromoléculas y recicla componentes celulares.
+cell	12	mechanism	Bombas de protones acidifican la luz, donde actúan hidrolasas ácidas.
+cell	12	clue	Interior ácido con enzimas degradativas; se diferencia del peroxisoma por su química.
+cell	12	connection	Recibe material de endocitosis y autofagia.
+concept	13	structure	peroxisome	active
+cell	13	structure	Peroxisoma
+cell	13	location	Pequeño orgánulo de una membrana en el citoplasma eucariota.
+cell	13	function	Oxida ciertos ácidos grasos y detoxifica peróxido de hidrógeno.
+cell	13	mechanism	Oxidasas generan H₂O₂ y la catalasa lo convierte en agua y oxígeno.
+cell	13	clue	Usa oxidación y catalasa; no es un compartimento ácido de hidrolasas.
+cell	13	connection	Coopera metabólicamente con mitocondrias y retículo endoplasmático.
+concept	14	structure	mitochondrion	active
+cell	14	structure	Mitocondria
+cell	14	location	Orgánulo de doble membrana en el citoplasma eucariota.
+cell	14	function	Convierte energía de nutrientes en ATP y participa en otras rutas celulares.
+cell	14	mechanism	La cadena respiratoria crea un gradiente de protones que impulsa la ATP sintasa.
+cell	14	clue	Membrana interna plegada en crestas, matriz y un pequeño genoma propio.
+cell	14	connection	Integra el ciclo del ácido cítrico con la fosforilación oxidativa.
+concept	15	structure	cytoskeleton	active
+cell	15	structure	Citoesqueleto
+cell	15	location	Red dinámica por todo el citoplasma y bajo la membrana plasmática.
+cell	15	function	Da forma, organiza, mueve carga y permite división y motilidad.
+cell	15	mechanism	Filamentos polimerizan, despolimerizan y trabajan con motores moleculares.
+cell	15	clue	Incluye actina, microtúbulos y filamentos intermedios con propiedades distintas.
+cell	15	connection	Conecta fuerzas mecánicas con adhesión y señalización.
+concept	16	structure	actin-filament	active
+cell	16	structure	Filamento de actina
+cell	16	location	Abundante bajo la membrana, en protrusiones y en el anillo contráctil.
+cell	16	function	Sostiene la corteza celular, la motilidad y la contracción.
+cell	16	mechanism	Subunidades de actina forman filamentos polares; miosinas generan fuerza o transportan carga.
+cell	16	clue	Más fino que un microtúbulo y asociado a miosina, no a kinesina o dineína.
+cell	16	connection	Forma el surco que separa las células durante la citocinesis animal.
+concept	17	structure	microtubule	active
+cell	17	structure	Microtúbulo
+cell	17	location	Irradia con frecuencia desde centros organizadores y forma cilios y husos.
+cell	17	function	Organiza transporte a larga distancia, posición de orgánulos y segregación cromosómica.
+cell	17	mechanism	Dímeros de tubulina forman tubos polares con inestabilidad dinámica; kinesinas y dineínas caminan sobre ellos.
+cell	17	clue	Tubo hueco más ancho que actina; componente principal del huso mitótico.
+cell	17	connection	Su polaridad orienta rutas de transporte intracelular.
+concept	18	structure	centrosome	active
+cell	18	structure	Centrosoma
+cell	18	location	Cerca del núcleo en muchas células animales; contiene dos centriolos y material pericentriolar.
+cell	18	function	Organiza microtúbulos y contribuye a formar los polos del huso.
+cell	18	mechanism	Complejos con tubulina gamma nuclean microtúbulos en el material pericentriolar.
+cell	18	clue	Centro organizador, no motor molecular ni parte permanente de cada microtúbulo.
+cell	18	connection	Se duplica y separa antes de la mitosis.
+concept	19	structure	transport-vesicle	active
+cell	19	structure	Vesícula de transporte
+cell	19	location	Entre compartimentos del sistema endomembranoso y la membrana plasmática.
+cell	19	function	Mueve carga manteniéndola separada del citosol.
+cell	19	mechanism	Cubiertas seleccionan carga y curvan membrana; Rab y SNARE ayudan a reconocer y fusionar el destino.
+cell	19	clue	Pequeño portador transitorio, no un orgánulo degradativo estable.
+cell	19	connection	Permite tráfico retículo-Golgi, endocitosis y exocitosis.
+concept	20	structure	atp-synthase	active
+cell	20	structure	ATP sintasa
+cell	20	location	Membrana mitocondrial interna; también aparece en membranas equivalentes de otros organismos.
+cell	20	function	Sintetiza ATP usando la energía de un gradiente de protones.
+cell	20	mechanism	El flujo de protones impulsa rotación y cambios conformacionales que unen ADP y fosfato.
+cell	20	clue	Es un complejo rotatorio acoplado a protones, no una bomba que consuma ATP en su modo normal respiratorio.
+cell	20	connection	Convierte fuerza protón-motriz en energía química utilizable.

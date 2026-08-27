@@ -1,0 +1,14 @@
+* text=auto
+*.c text eol=lf
+*.h text eol=lf
+*.md text eol=lf
+*.yml text eol=lf
+*.js text eol=lf
+*.mjs text eol=lf
+*.css text eol=lf
+*.html text eol=lf
+*.tsv text eol=lf
+*.ttf binary
+*.otf binary
+third_party/sqlite/* linguist-vendored
+third_party/stb/* linguist-vendored
