@@ -60,6 +60,14 @@ typedef struct {
   bool introduced;
 } KcReviewTransition;
 
+typedef struct {
+  int tool;
+  int style;
+  int color;
+  int pressure_mode;
+  int brush_size;
+} KcInkPreferences;
+
 #define KC_KEY_CAP 64
 #define KC_LABEL_CAP 160
 #define KC_TEXT_CAP 2048
@@ -114,6 +122,10 @@ const char *kc_db_error(const KcDb *db);
 KcResult kc_db_create_schema(KcDb *db);
 KcResult kc_db_check(KcDb *db, bool full);
 KcResult kc_db_optimize(KcDb *db);
+KcResult kc_db_get_ink_preferences(KcDb *db, KcInkPreferences *preferences);
+KcResult kc_db_set_ink_preferences(KcDb *db,
+                                   const KcInkPreferences *preferences,
+                                   int64_t updated_at_ms);
 KcResult kc_db_begin(KcDb *db);
 KcResult kc_db_commit(KcDb *db);
 void kc_db_rollback(KcDb *db);
@@ -163,6 +175,10 @@ KcResult kc_db_review_queue(KcDb *db, int64_t profile_id, int64_t now_ms,
                             size_t capacity, size_t *count);
 KcResult kc_db_get_cells(KcDb *db, int64_t concept_id, KcCellRow *rows,
                          size_t capacity, size_t *count);
+KcResult kc_db_read_cell(KcDb *db, int64_t deck_id, int64_t concept_id,
+                         int64_t layer_id, char *text, size_t text_capacity,
+                         void **scene, size_t *scene_size, bool *visible,
+                         int *sort_key);
 KcResult kc_db_get_review_state(KcDb *db, KcReviewKey key, KcReviewState *state,
                                 bool *exists);
 

@@ -1,6 +1,8 @@
 #ifndef KC_SCENE_H
 #define KC_SCENE_H
 
+#include "kc_ink.h"
+
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -26,5 +28,9 @@ typedef struct {
 bool kc_scene_validate(const void *data, size_t size, KcSceneView *view,
                        char *error, size_t error_capacity);
 uint32_t kc_scene_crc32(const void *data, size_t size);
+bool kc_scene_encode_ink(const KcInkDocument *document, uint8_t **data,
+                         size_t *size, char *error, size_t error_capacity);
+bool kc_scene_decode_ink(const void *data, size_t size, KcInkDocument *document,
+                         char *error, size_t error_capacity);
 
 #endif

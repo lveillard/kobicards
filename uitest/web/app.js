@@ -2,15 +2,15 @@
 
 const fixture = Object.freeze({
   decks: [
-    { key: "biology", title: "Biología celular", profiles: ["Estructura → función"] },
-    { key: "languages", title: "Idiomas", profiles: ["Romaji → español", "Español → japonés + griego"] }
+    { key: "biology", title: "Cell biology", profiles: ["Structure → function"] },
+    { key: "languages", title: "Languages", profiles: ["Romaji → Spanish", "Spanish → Japanese + Greek"] }
   ],
   card: {
-    inputs: [{ label: "Estructura", text: "Membrana plasmática" }],
+    inputs: [{ label: "Structure", text: "Plasma membrane" }],
     outputs: [
-      { label: "Dónde", text: "Límite de la célula; rodea el citoplasma." },
-      { label: "Función", text: "Controla el intercambio y mantiene un medio interno distinto." },
-      { label: "Cómo funciona", text: "La bicapa crea una barrera selectiva; proteínas y gradientes regulan el paso." }
+      { label: "Location", text: "Cell boundary surrounding the cytoplasm." },
+      { label: "Function", text: "Controls exchange and maintains a distinct internal environment." },
+      { label: "Mechanism", text: "The bilayer is a selective barrier regulated by proteins and gradients." }
     ]
   }
 });
@@ -30,27 +30,27 @@ function render() {
   actions.innerHTML = "";
   if (state.view === "decks") {
     title.textContent = "KOBICARDS";
-    screen.innerHTML = `<p class="eyebrow">MAZOS</p>${fixture.decks.map((deck, index) =>
+    screen.innerHTML = `<p class="eyebrow">DECKS</p>${fixture.decks.map((deck, index) =>
       `<button class="row" data-action="deck" data-index="${index}">${deck.title}</button>`).join("")}`;
   } else if (state.view === "profiles") {
-    title.textContent = "PERFILES";
+    title.textContent = "STUDY PROFILES";
     screen.innerHTML = fixture.decks[state.deck].profiles.map((profile, index) =>
       `<button class="row" data-action="profile" data-index="${index}">${profile}</button>`).join("");
   } else if (state.view === "setup") {
-    title.textContent = "PREPARAR REPASO";
-    screen.innerHTML = `<p class="eyebrow">TARJETAS</p><div class="choice">
+    title.textContent = "REVIEW SETUP";
+    screen.innerHTML = `<p class="eyebrow">CARDS</p><div class="choice">
       ${[10, 20, 30].map(n => `<button data-action="count" data-value="${n}" aria-pressed="${state.count === n}">${n}</button>`).join("")}
-      </div><p class="eyebrow">ORDEN</p><div class="choice">
-      <button data-action="shuffle" aria-pressed="${state.shuffle}">MEZCLAR</button>
-      <button data-action="ordered" aria-pressed="${!state.shuffle}">ORDENADO</button></div>`;
-    actions.innerHTML = button("EMPEZAR", "start");
+      </div><p class="eyebrow">ORDER</p><div class="choice">
+      <button data-action="shuffle" aria-pressed="${state.shuffle}">SHUFFLE</button>
+      <button data-action="ordered" aria-pressed="${!state.shuffle}">ORDERED</button></div>`;
+    actions.innerHTML = button("START", "start");
   } else {
-    title.textContent = state.revealed ? "COMPROBAR" : "PREGUNTA";
+    title.textContent = state.revealed ? "CHECK" : "QUESTION";
     const cells = [...fixture.card.inputs, ...(state.revealed ? fixture.card.outputs : [])];
     screen.innerHTML = cells.map(cell => `<article class="cell"><small>${cell.label}</small><span>${cell.text}</span></article>`).join("");
     actions.innerHTML = state.revealed
-      ? button("NO", "rate", "no") + button("ESFUERZO", "rate", "effort") + button("SÍ", "rate", "yes")
-      : button("REVELAR", "reveal");
+      ? button("NO", "rate", "no") + button("EFFORT", "rate", "effort") + button("YES", "rate", "yes")
+      : button("REVEAL", "reveal");
   }
 }
 

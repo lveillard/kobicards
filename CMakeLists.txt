@@ -2,6 +2,7 @@ cmake_minimum_required(VERSION 3.20)
 project(kobicards VERSION 0.1.0 LANGUAGES C)
 
 option(KC_BUILD_SIMULATOR "Build the interactive SDL3 simulator" OFF)
+option(KC_BUILD_KOBO "Build the Kobo Libra Colour executable" OFF)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -20,6 +21,7 @@ target_compile_definitions(kc_sqlite PRIVATE
 
 add_library(kc_core STATIC
     core/src/kc_db.c
+    core/src/kc_ink.c
     core/src/kc_scene.c
     core/src/kc_scheduler.c
 )
@@ -37,6 +39,10 @@ if(BUILD_TESTING)
     add_executable(kc_db_test core/tests/kc_db_test.c)
     target_link_libraries(kc_db_test PRIVATE kc_core)
     add_test(NAME kc_db_test COMMAND kc_db_test)
+
+    add_executable(kc_ink_test core/tests/kc_ink_test.c)
+    target_link_libraries(kc_ink_test PRIVATE kc_core)
+    add_test(NAME kc_ink_test COMMAND kc_ink_test)
 
     add_executable(kc_panel_test
         simulator/src/kc_panel.c
@@ -97,4 +103,19 @@ if(KC_BUILD_SIMULATOR)
     target_include_directories(kobicards-simulator PRIVATE
         app/include simulator/include third_party/stb)
     target_link_libraries(kobicards-simulator PRIVATE kc_core SDL3::SDL3)
+endif()
+
+if(KC_BUILD_KOBO)
+    if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        message(FATAL_ERROR "KC_BUILD_KOBO requires a Linux Kobo cross-toolchain")
+    endif()
+    add_executable(kobicards
+        app/src/kc_app.c
+        app/src/kc_ui.c
+        app/platform/kobo/kobo_main.c
+    )
+    target_include_directories(kobicards PRIVATE app/include third_party/stb)
+    target_link_libraries(kobicards PRIVATE kc_core)
+    target_compile_options(kobicards PRIVATE -Wall -Wextra -Werror -Wno-unused-function)
+    target_link_options(kobicards PRIVATE -static -Wl,--gc-sections)
 endif()

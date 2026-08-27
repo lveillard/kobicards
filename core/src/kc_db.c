@@ -3,6 +3,7 @@
 #include "sqlite3.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define KC_APPLICATION_ID 0x4b434152 /* KCAR */
@@ -331,6 +332,60 @@ KcResult kc_db_optimize(KcDb *db) {
   if (!db || !db->handle)
     return KC_ERR_ARGUMENT;
   return exec_sql(db, "PRAGMA optimize");
+}
+
+KcResult kc_db_get_ink_preferences(KcDb *db, KcInkPreferences *preferences) {
+  if (!db || !db->handle || !preferences)
+    return KC_ERR_ARGUMENT;
+  sqlite3_stmt *statement = NULL;
+  if (sqlite3_prepare_v2(
+          db->handle,
+          "SELECT brush,brush_style,color,pressure_mode,brush_size "
+          "FROM app_state WHERE singleton=1",
+          -1, &statement, NULL) != SQLITE_OK)
+    return sqlite_error(db);
+  int rc = sqlite3_step(statement);
+  if (rc != SQLITE_ROW) {
+    sqlite3_finalize(statement);
+    return rc == SQLITE_DONE ? KC_ERR_NOT_FOUND : sqlite_error(db);
+  }
+  preferences->tool = sqlite3_column_int(statement, 0);
+  preferences->style = sqlite3_column_int(statement, 1);
+  preferences->color = sqlite3_column_int(statement, 2);
+  preferences->pressure_mode = sqlite3_column_int(statement, 3);
+  preferences->brush_size = sqlite3_column_int(statement, 4);
+  sqlite3_finalize(statement);
+  return KC_OK;
+}
+
+KcResult kc_db_set_ink_preferences(KcDb *db,
+                                   const KcInkPreferences *preferences,
+                                   int64_t updated_at_ms) {
+  if (!db || !db->handle || !preferences || preferences->tool < 0 ||
+      preferences->tool > 7 || preferences->style < 0 ||
+      preferences->style > 4 || preferences->color < 0 ||
+      preferences->color > 15 || preferences->pressure_mode < 0 ||
+      preferences->pressure_mode > 2 || preferences->brush_size < 1 ||
+      preferences->brush_size > 96)
+    return KC_ERR_ARGUMENT;
+  sqlite3_stmt *statement = NULL;
+  if (sqlite3_prepare_v2(
+          db->handle,
+          "UPDATE app_state SET brush=?1,brush_style=?2,color=?3,"
+          "pressure_mode=?4,brush_size=?5,updated_at_ms=?6 WHERE singleton=1",
+          -1, &statement, NULL) != SQLITE_OK)
+    return sqlite_error(db);
+  sqlite3_bind_int(statement, 1, preferences->tool);
+  sqlite3_bind_int(statement, 2, preferences->style);
+  sqlite3_bind_int(statement, 3, preferences->color);
+  sqlite3_bind_int(statement, 4, preferences->pressure_mode);
+  sqlite3_bind_int(statement, 5, preferences->brush_size);
+  sqlite3_bind_int64(statement, 6, updated_at_ms);
+  int rc = sqlite3_step(statement);
+  sqlite3_finalize(statement);
+  if (rc != SQLITE_DONE)
+    return sqlite_error(db);
+  return sqlite3_changes(db->handle) == 1 ? KC_OK : KC_ERR_INVARIANT;
 }
 
 static KcResult step_insert(KcDb *db, sqlite3_stmt *statement, int64_t *id) {
@@ -1248,4 +1303,50 @@ KcResult kc_db_get_review_state(KcDb *db, KcReviewKey key, KcReviewState *state,
   }
   sqlite3_finalize(s);
   return rc == SQLITE_DONE ? KC_OK : sqlite_error(db);
+}
+
+KcResult kc_db_read_cell(KcDb *db, int64_t deck_id, int64_t concept_id,
+                         int64_t layer_id, char *text, size_t text_capacity,
+                         void **scene, size_t *scene_size, bool *visible,
+                         int *sort_key) {
+  if (!db || !db->handle || !text || text_capacity == 0 || !scene ||
+      !scene_size || !visible || !sort_key)
+    return KC_ERR_ARGUMENT;
+  *scene = NULL;
+  *scene_size = 0;
+  text[0] = '\0';
+  sqlite3_stmt *statement = NULL;
+  if (sqlite3_prepare_v2(
+          db->handle,
+          "SELECT plain_text,scene_document,visible,sort_key FROM cells WHERE "
+          "deck_id=?1 AND concept_id=?2 AND layer_id=?3",
+          -1, &statement, NULL) != SQLITE_OK)
+    return sqlite_error(db);
+  sqlite3_bind_int64(statement, 1, deck_id);
+  sqlite3_bind_int64(statement, 2, concept_id);
+  sqlite3_bind_int64(statement, 3, layer_id);
+  int rc = sqlite3_step(statement);
+  if (rc != SQLITE_ROW) {
+    sqlite3_finalize(statement);
+    return rc == SQLITE_DONE ? KC_ERR_NOT_FOUND : sqlite_error(db);
+  }
+  const unsigned char *stored_text = sqlite3_column_text(statement, 0);
+  if (stored_text)
+    snprintf(text, text_capacity, "%s", (const char *)stored_text);
+  int bytes = sqlite3_column_bytes(statement, 1);
+  if (bytes > 0) {
+    void *copy = malloc((size_t)bytes);
+    if (!copy) {
+      sqlite3_finalize(statement);
+      set_error(db, "out of memory reading cell scene");
+      return KC_ERR_INVARIANT;
+    }
+    memcpy(copy, sqlite3_column_blob(statement, 1), (size_t)bytes);
+    *scene = copy;
+    *scene_size = (size_t)bytes;
+  }
+  *visible = sqlite3_column_int(statement, 2) != 0;
+  *sort_key = sqlite3_column_int(statement, 3);
+  sqlite3_finalize(statement);
+  return KC_OK;
 }

@@ -21,10 +21,12 @@ static int study_day(void) {
 }
 
 static bool render(KcApp *app, KcPanel *panel, KcFonts *fonts, KcUiFrame *frame,
-                   SDL_Texture *texture, SDL_Renderer *renderer) {
+                   SDL_Texture *texture, SDL_Renderer *renderer,
+                   const KcRefreshRequest *override) {
   kc_panel_begin_event(panel);
   if (!kc_ui_render(app, panel->desired, KC_SCREEN_WIDTH, fonts, frame) ||
-      !kc_panel_present(panel, &frame->refresh) || !kc_panel_end_event(panel)) {
+      !kc_panel_present(panel, override ? override : &frame->refresh) ||
+      !kc_panel_end_event(panel)) {
     fprintf(stderr, "refresh contract violation at %d,%d %dx%d\n",
             panel->missed_pixels.x, panel->missed_pixels.y,
             panel->missed_pixels.width, panel->missed_pixels.height);
@@ -80,7 +82,8 @@ int main(int argc, char **argv) {
     return 1;
   }
   SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_LINEAR);
-  if (!render(&app, &panel, &fonts, &frame, texture, renderer))
+  SDL_StartTextInput(window);
+  if (!render(&app, &panel, &fonts, &frame, texture, renderer, NULL))
     return 1;
 
   bool running = true;
@@ -96,6 +99,18 @@ int main(int argc, char **argv) {
     if (event.type == SDL_EVENT_PEN_AXIS &&
         event.paxis.axis == SDL_PEN_AXIS_PRESSURE)
       pressure = event.paxis.value;
+    if (event.type == SDL_EVENT_TEXT_INPUT &&
+        kc_app_editor_insert_text(&app, event.text.text)) {
+      if (!render(&app, &panel, &fonts, &frame, texture, renderer, NULL))
+        running = false;
+      continue;
+    }
+    if (event.type == SDL_EVENT_KEY_DOWN && event.key.key == SDLK_BACKSPACE &&
+        kc_app_editor_backspace(&app)) {
+      if (!render(&app, &panel, &fonts, &frame, texture, renderer, NULL))
+        running = false;
+      continue;
+    }
     float window_x = 0, window_y = 0;
     bool activate = false;
     if (event.type == SDL_EVENT_MOUSE_BUTTON_UP) {
@@ -107,7 +122,19 @@ int main(int argc, char **argv) {
       window_y = event.ptouch.y;
       activate = true;
     }
-    if (!activate)
+    bool pointer_event = event.type == SDL_EVENT_PEN_DOWN ||
+                         event.type == SDL_EVENT_PEN_MOTION ||
+                         event.type == SDL_EVENT_PEN_UP;
+    if (pointer_event) {
+      if (event.type == SDL_EVENT_PEN_MOTION) {
+        window_x = event.pmotion.x;
+        window_y = event.pmotion.y;
+      } else {
+        window_x = event.ptouch.x;
+        window_y = event.ptouch.y;
+      }
+    }
+    if (!activate && !pointer_event)
       continue;
     int window_width, window_height;
     SDL_GetWindowSize(window, &window_width, &window_height);
@@ -115,6 +142,33 @@ int main(int argc, char **argv) {
                   (window_width > 0 ? window_width : 1));
     int y = (int)(window_y * KC_SCREEN_HEIGHT /
                   (window_height > 0 ? window_height : 1));
+    if (pointer_event) {
+      SDL_PenInputFlags state = event.type == SDL_EVENT_PEN_MOTION
+                                    ? event.pmotion.pen_state
+                                    : event.ptouch.pen_state;
+      KcPointerEvent pointer = {
+          .phase = event.type == SDL_EVENT_PEN_DOWN
+                       ? KC_POINTER_DOWN
+                       : (event.type == SDL_EVENT_PEN_UP ? KC_POINTER_UP
+                                                         : KC_POINTER_MOVE),
+          .tool = (state & SDL_PEN_INPUT_ERASER_TIP) ? KC_POINTER_ERASER
+                                                     : KC_POINTER_PEN,
+          .x = x,
+          .y = y,
+          .pressure = (int)(pressure * 65535.0f),
+          .timestamp_ms = SDL_GetTicks(),
+      };
+      KcRect dirty;
+      bool changed = kc_app_handle_attempt_pointer(&app, &pointer, &dirty) ||
+                     kc_app_handle_editor_pointer(&app, &pointer, &dirty);
+      if (changed) {
+        KcRefreshRequest request = {dirty, KC_REFRESH_FAST_MONO, false, false};
+        if (!render(&app, &panel, &fonts, &frame, texture, renderer, &request))
+          running = false;
+      }
+      if (!activate)
+        continue;
+    }
     const KcControl *control = kc_ui_hit_test(&frame, x, y);
     if (control) {
       int64_t now = (int64_t)SDL_GetTicks();
@@ -122,7 +176,11 @@ int main(int argc, char **argv) {
       if (result != KC_OK)
         fprintf(stderr, "action %s failed: %s\n", control->id,
                 kc_db_error(&db));
-      if (!render(&app, &panel, &fonts, &frame, texture, renderer))
+      if (app.quit_requested) {
+        running = false;
+        continue;
+      }
+      if (!render(&app, &panel, &fonts, &frame, texture, renderer, NULL))
         running = false;
     }
     (void)pressure;
@@ -132,6 +190,7 @@ int main(int argc, char **argv) {
   SDL_DestroyWindow(window);
   SDL_Quit();
   kc_panel_destroy(&panel);
+  kc_app_close(&app);
   kc_fonts_destroy(&fonts);
   kc_db_close(&db);
   return 0;

@@ -82,7 +82,7 @@ static int seed_languages(KcDb *db, const char *path) {
       {"mnemonic-gr", "(EL) INVEROSÍMIL", KC_LAYER_MIXED, 0},
   };
   int64_t deck = 0;
-  KcResult result = kc_db_create_deck(db, "languages", "Idiomas", &deck);
+  KcResult result = kc_db_create_deck(db, "languages", "Languages", &deck);
   if (result != KC_OK)
     return fail(db, "create languages deck");
   for (size_t i = 0; i < sizeof(layers) / sizeof(layers[0]); ++i) {
@@ -95,24 +95,24 @@ static int seed_languages(KcDb *db, const char *path) {
   int64_t one_input[2], outputs[3];
   one_input[0] = layers[0].id;
   outputs[0] = layers[3].id;
-  if (add_profile(db, deck, "read-jp-en", "Japonés → inglés", 100, one_input, 1,
-                  outputs, 1) != KC_OK)
+  if (add_profile(db, deck, "read-jp-en", "Japanese → English", 100, one_input,
+                  1, outputs, 1) != KC_OK)
     return fail(db, "profile read-jp-en");
   one_input[0] = layers[3].id;
   outputs[0] = layers[0].id;
-  if (add_profile(db, deck, "produce-en-jp", "Inglés → japonés", 200, one_input,
-                  1, outputs, 1) != KC_OK)
+  if (add_profile(db, deck, "produce-en-jp", "English → Japanese", 200,
+                  one_input, 1, outputs, 1) != KC_OK)
     return fail(db, "profile produce-en-jp");
   one_input[0] = layers[6].id;
   outputs[0] = layers[0].id;
   outputs[1] = layers[7].id;
-  if (add_profile(db, deck, "spanish-jp-gr", "Español → japonés + griego", 300,
+  if (add_profile(db, deck, "spanish-jp-gr", "Spanish → Japanese + Greek", 300,
                   one_input, 1, outputs, 2) != KC_OK)
     return fail(db, "profile spanish-jp-gr");
   one_input[0] = layers[2].id;
   one_input[1] = layers[0].id;
   outputs[0] = layers[6].id;
-  if (add_profile(db, deck, "romaji-es", "Romaji + japonés → español", 400,
+  if (add_profile(db, deck, "romaji-es", "Romaji + Japanese → Spanish", 400,
                   one_input, 2, outputs, 1) != KC_OK)
     return fail(db, "profile romaji-es");
 
@@ -175,16 +175,16 @@ static int seed_languages(KcDb *db, const char *path) {
 
 static int seed_biology(KcDb *db, const char *path) {
   LayerSeed layers[] = {
-      {"structure", "Estructura", KC_LAYER_TEXT, 0},
-      {"location", "Dónde", KC_LAYER_TEXT, 0},
-      {"function", "Función", KC_LAYER_TEXT, 0},
-      {"mechanism", "Cómo funciona", KC_LAYER_MIXED, 0},
-      {"clue", "Cómo distinguirla", KC_LAYER_TEXT, 0},
+      {"structure", "Structure", KC_LAYER_TEXT, 0},
+      {"location", "Location", KC_LAYER_TEXT, 0},
+      {"function", "Function", KC_LAYER_TEXT, 0},
+      {"mechanism", "Mechanism", KC_LAYER_MIXED, 0},
+      {"clue", "How to distinguish it", KC_LAYER_TEXT, 0},
       {"sketch", "Esquema", KC_LAYER_INK, 0},
-      {"connection", "Conexión", KC_LAYER_MIXED, 0},
+      {"connection", "Connection", KC_LAYER_MIXED, 0},
   };
   int64_t deck = 0;
-  if (kc_db_create_deck(db, "cell-biology", "Biología celular", &deck) != KC_OK)
+  if (kc_db_create_deck(db, "cell-biology", "Cell biology", &deck) != KC_OK)
     return fail(db, "create biology deck");
   for (size_t i = 0; i < 7; ++i)
     if (kc_db_create_layer(db, deck, layers[i].key, layers[i].label,
@@ -193,12 +193,12 @@ static int seed_biology(KcDb *db, const char *path) {
       return fail(db, "create biology layer");
   int64_t inputs[] = {layers[0].id, layers[1].id};
   int64_t outputs[] = {layers[2].id, layers[3].id};
-  if (add_profile(db, deck, "explain", "Estructura → función", 100, inputs, 2,
+  if (add_profile(db, deck, "explain", "Structure → function", 100, inputs, 2,
                   outputs, 2) != KC_OK)
     return fail(db, "profile explain");
   int64_t identify_inputs[] = {layers[2].id, layers[4].id};
   int64_t identify_outputs[] = {layers[0].id, layers[1].id};
-  if (add_profile(db, deck, "identify", "Función → estructura", 200,
+  if (add_profile(db, deck, "identify", "Function → structure", 200,
                   identify_inputs, 2, identify_outputs, 2) != KC_OK)
     return fail(db, "profile identify");
 
@@ -274,9 +274,12 @@ int main(int argc, char **argv) {
     return 2;
   }
   size_t output_length = strlen(argv[1]);
-  if (output_length < 7 ||
-      strcmp(argv[1] + output_length - 7, ".sqlite") != 0) {
-    fprintf(stderr, "refusing output path without .sqlite suffix: %s\n",
+  bool sqlite_suffix = output_length >= 7 &&
+                       strcmp(argv[1] + output_length - 7, ".sqlite") == 0;
+  bool db_suffix = output_length >= 3 &&
+                   strcmp(argv[1] + output_length - 3, ".db") == 0;
+  if (!sqlite_suffix && !db_suffix) {
+    fprintf(stderr, "refusing output path without .sqlite or .db suffix: %s\n",
             argv[1]);
     return 2;
   }

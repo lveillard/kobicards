@@ -83,6 +83,7 @@ int main(int argc, char **argv) {
   int result = write_bmp(argv[5], pixels);
   free(pixels);
   kc_fonts_destroy(&fonts);
+  kc_app_close(&app);
   kc_db_close(&db);
   return result;
 }

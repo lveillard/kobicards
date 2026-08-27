@@ -8,7 +8,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define KC_UI_CONTROLS 48
+#define KC_UI_CONTROLS 128
 
 typedef enum {
   KC_ACTION_NONE,
@@ -21,6 +21,24 @@ typedef enum {
   KC_ACTION_RATE_INSTANT,
   KC_ACTION_BACK,
   KC_ACTION_UNDO,
+  KC_ACTION_SELECT_INPUT,
+  KC_ACTION_SELECT_OUTPUT,
+  KC_ACTION_EDIT_LAYER,
+  KC_ACTION_SAVE_EDITOR,
+  KC_ACTION_CANCEL_EDITOR,
+  KC_ACTION_SET_INK_TOOL,
+  KC_ACTION_SET_INK_STYLE,
+  KC_ACTION_SET_INK_PRESSURE,
+  KC_ACTION_SET_INK_COLOR,
+  KC_ACTION_CHANGE_BRUSH_SIZE,
+  KC_ACTION_CHANGE_SESSION_LIMIT,
+  KC_ACTION_TOGGLE_INCLUDE_NEW,
+  KC_ACTION_TOGGLE_SHUFFLE,
+  KC_ACTION_EXIT,
+  KC_ACTION_TOGGLE_KEYBOARD,
+  KC_ACTION_CYCLE_KEYBOARD,
+  KC_ACTION_INSERT_CODEPOINT,
+  KC_ACTION_BACKSPACE,
 } KcAction;
 
 typedef struct {
@@ -50,6 +68,8 @@ bool kc_fonts_load(KcFonts *fonts, const char *primary_path,
 void kc_fonts_destroy(KcFonts *fonts);
 bool kc_ui_render(const KcApp *app, uint32_t *pixels, int stride,
                   KcFonts *fonts, KcUiFrame *frame);
+bool kc_ui_render_live_ink(const KcApp *app, uint32_t *pixels, int stride,
+                           KcRect *dirty);
 const KcControl *kc_ui_hit_test(const KcUiFrame *frame, int x, int y);
 KcResult kc_ui_activate(KcApp *app, const KcControl *control, int64_t now_ms,
                         int study_day);

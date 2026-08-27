@@ -37,9 +37,19 @@ int main(void) {
                "NOT LIKE 'sqlite_%'",
                &value) == 0);
   CHECK(value == 9);
+  KcInkPreferences preferences;
+  CHECK(kc_db_get_ink_preferences(&db, &preferences) == KC_OK);
+  CHECK(preferences.brush_size == 5 && preferences.tool == 0);
+  preferences = (KcInkPreferences){2, 3, 6, 1, 17};
+  CHECK(kc_db_set_ink_preferences(&db, &preferences, 1234) == KC_OK);
+  memset(&preferences, 0, sizeof(preferences));
+  CHECK(kc_db_get_ink_preferences(&db, &preferences) == KC_OK);
+  CHECK(preferences.tool == 2 && preferences.style == 3 &&
+        preferences.color == 6 && preferences.pressure_mode == 1 &&
+        preferences.brush_size == 17);
 
   int64_t deck = 0, front = 0, answer = 0, concept = 0, profile = 0;
-  CHECK(kc_db_create_deck(&db, "languages", "Idiomas", &deck) == KC_OK);
+  CHECK(kc_db_create_deck(&db, "languages", "Languages", &deck) == KC_OK);
   CHECK(kc_db_create_layer(&db, deck, "jp", "(JP) KANJI", KC_LAYER_MIXED, 100,
                            &front) == KC_OK);
   CHECK(kc_db_create_layer(&db, deck, "es", "(ES) SIGNIFICADO", KC_LAYER_MIXED,
@@ -51,7 +61,7 @@ int main(void) {
   /* An implemented personal layer may deliberately be empty. */
   CHECK(kc_db_put_cell(&db, deck, concept, answer, NULL, NULL, 0, 0, true,
                        200) == KC_OK);
-  CHECK(kc_db_create_profile(&db, deck, "jp-es", "Japonés → español", 100,
+  CHECK(kc_db_create_profile(&db, deck, "jp-es", "Japanese → Spanish", 100,
                              &profile) == KC_OK);
   CHECK(kc_db_add_profile_layer(&db, deck, profile, "input", front, 100) ==
         KC_OK);

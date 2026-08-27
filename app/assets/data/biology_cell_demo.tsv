@@ -1,141 +1,141 @@
 # A non-language deck used to probe multi-layer routes, sparse cards and layouts.
 concept	1	structure	plasma-membrane	active
-cell	1	structure	Membrana plasmática
-cell	1	location	Límite de la célula; rodea el citoplasma.
-cell	1	function	Controla el intercambio y mantiene un medio interno distinto.
-cell	1	mechanism	La bicapa crea una barrera selectiva; proteínas y gradientes regulan el paso.
-cell	1	clue	Es una frontera dinámica, no una pared rígida ni una simple envoltura.
-cell	1	connection	Homeostasis: separa compartimentos y permite señalización.
+cell	1	structure	Plasma membrane
+cell	1	location	Border of the cell; surrounds the cytoplasm.
+cell	1	function	Controls exchange and maintains a distinct internal environment.
+cell	1	mechanism	The bilayer creates a selective barrier; proteins and gradients regulate passage.
+cell	1	clue	It is a dynamic boundary, not a rigid wall or a simple wrapping.
+cell	1	connection	Homeostasis: it separates compartments and enables signaling.
 concept	2	structure	phospholipid-bilayer	active
-cell	2	structure	Bicapa de fosfolípidos
-cell	2	location	Base estructural de las membranas celulares.
-cell	2	function	Forma una barrera autosellante para moléculas polares e iones.
-cell	2	mechanism	Las cabezas hidrófilas miran al agua y las colas hidrófobas quedan enfrentadas.
-cell	2	clue	Dos hojas con colas hacia dentro; es fluida y asimétrica.
-cell	2	connection	El colesterol y los tipos de lípido modulan su fluidez.
+cell	2	structure	Phospholipid bilayer
+cell	2	location	Structural basis of cellular membranes.
+cell	2	function	Forms a self-sealing barrier for polar molecules and ions.
+cell	2	mechanism	Hydrophilic heads face the water while hydrophobic tails face each other.
+cell	2	clue	Two leaflets with tails pointing inward; it is fluid and asymmetric.
+cell	2	connection	Cholesterol and lipid types modulate its fluidity.
 concept	3	structure	membrane-protein	active
-cell	3	structure	Proteína transmembrana
-cell	3	location	Atraviesa una bicapa lipídica una o varias veces.
-cell	3	function	Transporta, recibe señales, adhiere o cataliza reacciones.
-cell	3	mechanism	Los segmentos hidrófobos contactan con las colas lipídicas; los dominios acuosos quedan expuestos.
-cell	3	clue	Cruza toda la membrana; una proteína periférica sólo se asocia a una cara.
-cell	3	connection	Los receptores convierten una señal exterior en una respuesta intracelular.
+cell	3	structure	Transmembrane protein
+cell	3	location	Crosses a lipid bilayer once or multiple times.
+cell	3	function	Transports, receives signals, adheres, or catalyzes reactions.
+cell	3	mechanism	Hydrophobic segments contact the lipid tails; aqueous domains are exposed.
+cell	3	clue	It spans the entire membrane; a peripheral protein associates with only one face.
+cell	3	connection	Receptors convert an external signal into an intracellular response.
 concept	4	structure	cytosol	active
-cell	4	structure	Citosol
-cell	4	location	Fase acuosa del citoplasma, fuera de los orgánulos membranosos.
-cell	4	function	Medio de muchas rutas metabólicas y del movimiento de moléculas.
-cell	4	mechanism	Agua, iones, metabolitos y proteínas forman un entorno concentrado y regulado.
-cell	4	clue	No equivale a citoplasma: el citoplasma también incluye orgánulos y citoesqueleto.
-cell	4	connection	La glucólisis ocurre principalmente en el citosol.
+cell	4	structure	Cytosol
+cell	4	location	Aqueous phase of the cytoplasm, outside the membrane-bound organelles.
+cell	4	function	Medium for many metabolic pathways and for the movement of molecules.
+cell	4	mechanism	Water, ions, metabolites, and proteins form a concentrated, regulated environment.
+cell	4	clue	It is not the same as cytoplasm: the cytoplasm also includes organelles and the cytoskeleton.
+cell	4	connection	Glycolysis occurs mainly in the cytosol.
 concept	5	structure	nucleus	active
-cell	5	structure	Núcleo
-cell	5	location	Compartimento rodeado por una doble envoltura en células eucariotas.
-cell	5	function	Almacena el genoma y organiza replicación y transcripción.
-cell	5	mechanism	La envoltura separa procesos; los poros controlan el tráfico de ARN y proteínas.
-cell	5	clue	Contiene cromatina y nucléolo; no es el lugar principal de traducción.
-cell	5	connection	La envoltura externa continúa con el retículo endoplasmático.
+cell	5	structure	Nucleus
+cell	5	location	Compartment surrounded by a double envelope in eukaryotic cells.
+cell	5	function	Stores the genome and organizes replication and transcription.
+cell	5	mechanism	The envelope separates processes; pores control the trafficking of RNA and proteins.
+cell	5	clue	It contains chromatin and a nucleolus; it is not the main site of translation.
+cell	5	connection	The outer envelope is continuous with the endoplasmic reticulum.
 concept	6	structure	nuclear-pore	active
-cell	6	structure	Complejo del poro nuclear
-cell	6	location	Atraviesa las dos membranas de la envoltura nuclear.
-cell	6	function	Selecciona el transporte entre núcleo y citoplasma.
-cell	6	mechanism	Moléculas pequeñas difunden; cargas grandes usan señales, receptores y el gradiente de Ran.
-cell	6	clue	Es una gran puerta proteica, no un agujero permanentemente abierto.
-cell	6	connection	El ARN mensajero debe cruzarlo antes de ser traducido.
+cell	6	structure	Nuclear pore complex
+cell	6	location	Crosses both membranes of the nuclear envelope.
+cell	6	function	Selects what is transported between the nucleus and the cytoplasm.
+cell	6	mechanism	Small molecules diffuse; large cargoes use signals, receptors, and the Ran gradient.
+cell	6	clue	It is a large protein gate, not a permanently open hole.
+cell	6	connection	Messenger RNA must cross it before being translated.
 concept	7	structure	nucleolus	active
-cell	7	structure	Nucléolo
-cell	7	location	Región densa sin membrana dentro del núcleo.
-cell	7	function	Produce ARN ribosómico y ensambla subunidades ribosómicas.
-cell	7	mechanism	Concentra genes de rRNA, transcritos y proteínas mediante organización biomolecular.
-cell	7	clue	Se ve dentro del núcleo, pero no está rodeado por una membrana propia.
-cell	7	connection	Las subunidades salen por los poros y completan ribosomas en el citoplasma.
+cell	7	structure	Nucleolus
+cell	7	location	Dense, membrane-less region inside the nucleus.
+cell	7	function	Produces ribosomal RNA and assembles ribosomal subunits.
+cell	7	mechanism	It concentrates rRNA genes, transcripts, and proteins through biomolecular organization.
+cell	7	clue	It is seen inside the nucleus, but is not enclosed by its own membrane.
+cell	7	connection	The subunits exit through pores and complete ribosomes in the cytoplasm.
 concept	8	structure	ribosome	active
-cell	8	structure	Ribosoma
-cell	8	location	Libre en citosol o unido a la cara citosólica del retículo rugoso.
-cell	8	function	Traduce ARN mensajero para fabricar polipéptidos.
-cell	8	mechanism	El rRNA posiciona mRNA y tRNA y cataliza la formación del enlace peptídico.
-cell	8	clue	No tiene membrana; consta de una subunidad grande y otra pequeña.
-cell	8	connection	Su destino libre o unido depende de la señal del polipéptido naciente.
+cell	8	structure	Ribosome
+cell	8	location	Free in the cytosol or bound to the cytosolic face of the rough endoplasmic reticulum.
+cell	8	function	Translates messenger RNA to make polypeptides.
+cell	8	mechanism	rRNA positions mRNA and tRNA and catalyzes peptide bond formation.
+cell	8	clue	It has no membrane; it consists of a large and a small subunit.
+cell	8	connection	Its free or bound fate depends on the signal of the nascent polypeptide.
 concept	9	structure	rough-er	active
-cell	9	structure	Retículo endoplasmático rugoso
-cell	9	location	Red membranosa continua con la envoltura nuclear; ribosomas en la cara citosólica.
-cell	9	function	Sintetiza y comienza a plegar proteínas secretadas, de membrana y lisosomales.
-cell	9	mechanism	Una señal dirige el ribosoma al translocón y la cadena entra mientras se traduce.
-cell	9	clue	Aspecto rugoso por ribosomas; sus cisternas se distinguen del retículo liso tubular.
-cell	9	connection	Envía carga en vesículas hacia el Golgi.
+cell	9	structure	Rough endoplasmic reticulum
+cell	9	location	Membranous network continuous with the nuclear envelope; ribosomes on the cytosolic face.
+cell	9	function	Synthesizes and begins folding secreted, membrane, and lysosomal proteins.
+cell	9	mechanism	A signal directs the ribosome to a translocon, and the chain enters as it is translated.
+cell	9	clue	Rough appearance due to ribosomes; its cisternae are distinct from tubular smooth ER.
+cell	9	connection	It ships cargo in vesicles toward the Golgi apparatus.
 concept	10	structure	smooth-er	active
-cell	10	structure	Retículo endoplasmático liso
-cell	10	location	Red tubular membranosa sin ribosomas adheridos.
-cell	10	function	Sintetiza lípidos, participa en detoxificación y almacena calcio según el tipo celular.
-cell	10	mechanism	Enzimas de su membrana modifican lípidos y compuestos; bombas concentran Ca²⁺ en la luz.
-cell	10	clue	Tubular y sin puntos ribosómicos; no procesa proteínas secretadas como función principal.
-cell	10	connection	En músculo se especializa como retículo sarcoplásmico.
+cell	10	structure	Smooth endoplasmic reticulum
+cell	10	location	Tubular membranous network without attached ribosomes.
+cell	10	function	Synthesizes lipids, participates in detoxification, and stores calcium depending on cell type.
+cell	10	mechanism	Membrane enzymes modify lipids and compounds; pumps concentrate Ca²⁺ in the lumen.
+cell	10	clue	Tubular and lacking ribosomal dots; processing secreted proteins is not its main function.
+cell	10	connection	In muscle it becomes specialized as the sarcoplasmic reticulum.
 concept	11	structure	golgi	active
-cell	11	structure	Aparato de Golgi
-cell	11	location	Pilas de cisternas entre el retículo endoplasmático y destinos de secreción.
-cell	11	function	Modifica, clasifica y empaqueta proteínas y lípidos.
-cell	11	mechanism	La carga progresa desde la cara cis hacia la trans mientras enzimas y vesículas mantienen la organización.
-cell	11	clue	Pilas aplanadas con polaridad cis-trans; no tiene ribosomas adheridos.
-cell	11	connection	La red trans-Golgi dirige carga a membrana, endosomas o lisosomas.
+cell	11	structure	Golgi apparatus
+cell	11	location	Stacks of cisternae between the endoplasmic reticulum and secretion destinations.
+cell	11	function	Modifies, sorts, and packages proteins and lipids.
+cell	11	mechanism	Cargo progresses from the cis face toward the trans face while enzymes and vesicles maintain organization.
+cell	11	clue	Flattened stacks with cis-to-trans polarity; it has no attached ribosomes.
+cell	11	connection	The trans-Golgi network directs cargo to the plasma membrane, endosomes, or lysosomes.
 concept	12	structure	lysosome	active
-cell	12	structure	Lisosoma
-cell	12	location	Compartimento membranoso del sistema endosomal en células animales.
-cell	12	function	Degrada macromoléculas y recicla componentes celulares.
-cell	12	mechanism	Bombas de protones acidifican la luz, donde actúan hidrolasas ácidas.
-cell	12	clue	Interior ácido con enzimas degradativas; se diferencia del peroxisoma por su química.
-cell	12	connection	Recibe material de endocitosis y autofagia.
+cell	12	structure	Lysosome
+cell	12	location	Membrane-bound compartment of the endosomal system in animal cells.
+cell	12	function	Degrades macromolecules and recycles cellular components.
+cell	12	mechanism	Proton pumps acidify the lumen, where acid hydrolases act.
+cell	12	clue	Acidic interior with degradative enzymes; it differs from the peroxisome by its chemistry.
+cell	12	connection	It receives material from endocytosis and autophagy.
 concept	13	structure	peroxisome	active
-cell	13	structure	Peroxisoma
-cell	13	location	Pequeño orgánulo de una membrana en el citoplasma eucariota.
-cell	13	function	Oxida ciertos ácidos grasos y detoxifica peróxido de hidrógeno.
-cell	13	mechanism	Oxidasas generan H₂O₂ y la catalasa lo convierte en agua y oxígeno.
-cell	13	clue	Usa oxidación y catalasa; no es un compartimento ácido de hidrolasas.
-cell	13	connection	Coopera metabólicamente con mitocondrias y retículo endoplasmático.
+cell	13	structure	Peroxisome
+cell	13	location	Single-membrane small organelle in the eukaryotic cytoplasm.
+cell	13	function	Oxidizes certain fatty acids and detoxifies hydrogen peroxide.
+cell	13	mechanism	Oxidases generate H₂O₂, and catalase converts it into water and oxygen.
+cell	13	clue	It uses oxidation and catalase; it is not an acidic hydrolase compartment.
+cell	13	connection	It cooperates metabolically with mitochondria and the endoplasmic reticulum.
 concept	14	structure	mitochondrion	active
-cell	14	structure	Mitocondria
-cell	14	location	Orgánulo de doble membrana en el citoplasma eucariota.
-cell	14	function	Convierte energía de nutrientes en ATP y participa en otras rutas celulares.
-cell	14	mechanism	La cadena respiratoria crea un gradiente de protones que impulsa la ATP sintasa.
-cell	14	clue	Membrana interna plegada en crestas, matriz y un pequeño genoma propio.
-cell	14	connection	Integra el ciclo del ácido cítrico con la fosforilación oxidativa.
+cell	14	structure	Mitochondrion
+cell	14	location	Double-membrane organelle in the eukaryotic cytoplasm.
+cell	14	function	Converts energy from nutrients into ATP and participates in other cellular pathways.
+cell	14	mechanism	The respiratory chain builds a proton gradient that drives ATP synthase.
+cell	14	clue	Inner membrane folded into cristae, a matrix, and its own small genome.
+cell	14	connection	It integrates the citric acid cycle with oxidative phosphorylation.
 concept	15	structure	cytoskeleton	active
-cell	15	structure	Citoesqueleto
-cell	15	location	Red dinámica por todo el citoplasma y bajo la membrana plasmática.
-cell	15	function	Da forma, organiza, mueve carga y permite división y motilidad.
-cell	15	mechanism	Filamentos polimerizan, despolimerizan y trabajan con motores moleculares.
-cell	15	clue	Incluye actina, microtúbulos y filamentos intermedios con propiedades distintas.
-cell	15	connection	Conecta fuerzas mecánicas con adhesión y señalización.
+cell	15	structure	Cytoskeleton
+cell	15	location	Dynamic network throughout the cytoplasm and beneath the plasma membrane.
+cell	15	function	Provides shape, organization, and cargo movement; enables division and motility.
+cell	15	mechanism	Filaments polymerize, depolymerize, and work with molecular motors.
+cell	15	clue	It includes actin, microtubules, and intermediate filaments with distinct properties.
+cell	15	connection	It links mechanical forces to adhesion and signaling.
 concept	16	structure	actin-filament	active
-cell	16	structure	Filamento de actina
-cell	16	location	Abundante bajo la membrana, en protrusiones y en el anillo contráctil.
-cell	16	function	Sostiene la corteza celular, la motilidad y la contracción.
-cell	16	mechanism	Subunidades de actina forman filamentos polares; miosinas generan fuerza o transportan carga.
-cell	16	clue	Más fino que un microtúbulo y asociado a miosina, no a kinesina o dineína.
-cell	16	connection	Forma el surco que separa las células durante la citocinesis animal.
+cell	16	structure	Actin filament
+cell	16	location	Abundant beneath the membrane, in protrusions, and in the contractile ring.
+cell	16	function	Supports the cell cortex, motility, and contraction.
+cell	16	mechanism	Actin subunits form polar filaments; myosins generate force or transport cargo.
+cell	16	clue	Thinner than a microtubule and associated with myosin, not kinesin or dynein.
+cell	16	connection	It forms the cleavage furrow that separates cells during animal cytokinesis.
 concept	17	structure	microtubule	active
-cell	17	structure	Microtúbulo
-cell	17	location	Irradia con frecuencia desde centros organizadores y forma cilios y husos.
-cell	17	function	Organiza transporte a larga distancia, posición de orgánulos y segregación cromosómica.
-cell	17	mechanism	Dímeros de tubulina forman tubos polares con inestabilidad dinámica; kinesinas y dineínas caminan sobre ellos.
-cell	17	clue	Tubo hueco más ancho que actina; componente principal del huso mitótico.
-cell	17	connection	Su polaridad orienta rutas de transporte intracelular.
+cell	17	structure	Microtubule
+cell	17	location	Frequently radiates from organizing centers; forms cilia and spindles.
+cell	17	function	Organizes long-distance transport, organelle positioning, and chromosome segregation.
+cell	17	mechanism	Tubulin dimers form polar tubes with dynamic instability; kinesins and dyneins walk along them.
+cell	17	clue	Hollow tube wider than actin; main component of the mitotic spindle.
+cell	17	connection	Its polarity orients intracellular transport routes.
 concept	18	structure	centrosome	active
-cell	18	structure	Centrosoma
-cell	18	location	Cerca del núcleo en muchas células animales; contiene dos centriolos y material pericentriolar.
-cell	18	function	Organiza microtúbulos y contribuye a formar los polos del huso.
-cell	18	mechanism	Complejos con tubulina gamma nuclean microtúbulos en el material pericentriolar.
-cell	18	clue	Centro organizador, no motor molecular ni parte permanente de cada microtúbulo.
-cell	18	connection	Se duplica y separa antes de la mitosis.
+cell	18	structure	Centrosome
+cell	18	location	Near the nucleus in many animal cells; contains two centrioles and pericentriolar material.
+cell	18	function	Organizes microtubules and helps form the spindle poles.
+cell	18	mechanism	Gamma-tubulin complexes nucleate microtubules within pericentriolar material.
+cell	18	clue	It is an organizing center, not a molecular motor or a permanent part of every microtubule.
+cell	18	connection	It duplicates and separates before mitosis.
 concept	19	structure	transport-vesicle	active
-cell	19	structure	Vesícula de transporte
-cell	19	location	Entre compartimentos del sistema endomembranoso y la membrana plasmática.
-cell	19	function	Mueve carga manteniéndola separada del citosol.
-cell	19	mechanism	Cubiertas seleccionan carga y curvan membrana; Rab y SNARE ayudan a reconocer y fusionar el destino.
-cell	19	clue	Pequeño portador transitorio, no un orgánulo degradativo estable.
-cell	19	connection	Permite tráfico retículo-Golgi, endocitosis y exocitosis.
+cell	19	structure	Transport vesicle
+cell	19	location	Between endomembrane compartments and the plasma membrane.
+cell	19	function	Moves cargo while keeping it separate from the cytosol.
+cell	19	mechanism	Coats select cargo and curve the membrane; Rab and SNARE proteins help recognize and fuse the destination.
+cell	19	clue	A small transient carrier, not a stable degradative organelle.
+cell	19	connection	It enables ER-to-Golgi trafficking, endocytosis, and exocytosis.
 concept	20	structure	atp-synthase	active
-cell	20	structure	ATP sintasa
-cell	20	location	Membrana mitocondrial interna; también aparece en membranas equivalentes de otros organismos.
-cell	20	function	Sintetiza ATP usando la energía de un gradiente de protones.
-cell	20	mechanism	El flujo de protones impulsa rotación y cambios conformacionales que unen ADP y fosfato.
-cell	20	clue	Es un complejo rotatorio acoplado a protones, no una bomba que consuma ATP en su modo normal respiratorio.
-cell	20	connection	Convierte fuerza protón-motriz en energía química utilizable.
+cell	20	structure	ATP synthase
+cell	20	location	Inner mitochondrial membrane; also appears in equivalent membranes of other organisms.
+cell	20	function	Synthesizes ATP using the energy of a proton gradient.
+cell	20	mechanism	Proton flow drives rotation and conformational changes that join ADP and phosphate.
+cell	20	clue	It is a proton-coupled rotary complex, not a pump that consumes ATP in its normal respiratory mode.
+cell	20	connection	It converts proton-motive force into usable chemical energy.
