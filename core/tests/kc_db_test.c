@@ -48,14 +48,17 @@ int main(void) {
         preferences.color == 6 && preferences.pressure_mode == 1 &&
         preferences.brush_size == 17);
 
-  int64_t deck = 0, front = 0, answer = 0, concept = 0, profile = 0;
+  int64_t deck = 0, front = 0, answer = 0, concept = 0, next_concept = 0,
+          profile = 0;
   CHECK(kc_db_create_deck(&db, "languages", "Languages", &deck) == KC_OK);
   CHECK(kc_db_create_layer(&db, deck, "jp", "(JP) KANJI", KC_LAYER_MIXED, 100,
                            &front) == KC_OK);
-  CHECK(kc_db_create_layer(&db, deck, "es", "(ES) SIGNIFICADO", KC_LAYER_MIXED,
+  CHECK(kc_db_create_layer(&db, deck, "es", "(ES) MEANING", KC_LAYER_MIXED,
                            200, &answer) == KC_OK);
   CHECK(kc_db_create_concept(&db, deck, "concept-1", "person", "word", 2,
                              &concept) == KC_OK);
+  CHECK(kc_db_create_concept(&db, deck, "concept-2", "next", "word", 3,
+                             &next_concept) == KC_OK);
   CHECK(kc_db_put_cell(&db, deck, concept, front, "人", NULL, 0, 0, true,
                        100) == KC_OK);
   /* An implemented personal layer may deliberately be empty. */
@@ -78,10 +81,17 @@ int main(void) {
   size_t count = 0;
   CHECK(kc_db_list_decks(&db, 0, decks, 4, &count) == KC_OK && count == 1);
   CHECK(decks[0].deck_id == deck && !strcmp(decks[0].deck_key, "languages"));
-  CHECK(kc_db_list_profiles(&db, deck, profiles, 4, &count) == KC_OK &&
+  CHECK(kc_db_list_profiles(&db, deck, 0, profiles, 4, &count) == KC_OK &&
         count == 1);
   CHECK(profiles[0].profile_id == profile);
   CHECK(kc_db_get_cells(&db, concept, cells, 4, &count) == KC_OK && count == 2);
+  CHECK(kc_db_list_concepts(&db, deck, 0, queue, 4, &count) == KC_OK &&
+        count == 2 && queue[0].concept_id == concept);
+  CHECK(kc_db_review_queue(&db, profile, 1000000, true, 4, queue, 4, &count) ==
+            KC_OK &&
+        count == 0);
+  CHECK(kc_db_put_cell(&db, deck, concept, answer, "persona", NULL, 0, 0,
+                       true, 200) == KC_OK);
   CHECK(kc_db_review_queue(&db, profile, 1000000, true, 4, queue, 4, &count) ==
             KC_OK &&
         count == 1);
@@ -92,9 +102,9 @@ int main(void) {
   transition.after = (KcReviewState){
       .due_at_ms = 2000000,
       .last_review_at_ms = 1000000,
-      .stability_days = 1.0,
+      .stability_days = 3.0,
       .difficulty = 5.0,
-      .reps = 1,
+      .reps = 2,
       .last_rating = 2,
       .scheduler_state = 1,
       .scheduler_version = 4,
@@ -111,18 +121,33 @@ int main(void) {
   KcReviewState loaded_state;
   CHECK(kc_db_get_review_state(&db, transition.key, &loaded_state,
                                &state_exists) == KC_OK);
-  CHECK(state_exists && loaded_state.reps == 1 &&
+  CHECK(state_exists && loaded_state.reps == 2 &&
         loaded_state.due_at_ms == 2000000);
+  CHECK(scalar(db.handle,
+               "SELECT unlocked_band FROM study_profiles WHERE profile_id=1",
+               &value) == 0 &&
+        value == 3);
   CHECK(scalar(db.handle, "SELECT count(*) FROM review_states", &value) == 0 &&
         value == 1);
   CHECK(scalar(db.handle, "SELECT count(*) FROM review_events", &value) == 0 &&
         value == 1);
+  CHECK(kc_db_put_cell(&db, deck, concept, answer, "persona", NULL, 0, 0,
+                       true, 200) == KC_OK);
+  CHECK(scalar(db.handle, "SELECT count(*) FROM review_states", &value) == 0 &&
+        value == 1);
+  CHECK(kc_db_put_cell(&db, deck, concept, answer, "persona editada", NULL, 0,
+                       0, true, 200) == KC_OK);
+  CHECK(scalar(db.handle, "SELECT count(*) FROM review_states", &value) == 0 &&
+        value == 0);
   CHECK(kc_db_undo_operation(&db, operation, 1001000) == KC_OK);
   CHECK(scalar(db.handle, "SELECT count(*) FROM review_states", &value) == 0 &&
         value == 0);
   CHECK(scalar(db.handle, "SELECT count(*) FROM review_events", &value) == 0 &&
         value == 2);
-  CHECK(kc_db_undo_operation(&db, operation, 1002000) == KC_ERR_CONFLICT);
+  CHECK(scalar(db.handle, "SELECT unlocked_band FROM study_profiles", &value) ==
+            0 &&
+        value == 2);
+  CHECK(kc_db_undo_operation(&db, operation, 1002000) == KC_OK);
 
   int64_t inputs[] = {answer};
   int64_t outputs[] = {front};

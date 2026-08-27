@@ -3,7 +3,7 @@ set -eu
 
 PROJECTS_ROOT="${1:-/workspace}"
 REPO="$PROJECTS_ROOT/kobicards"
-TOOLCHAIN="$PROJECTS_ROOT/kobita/_build/koxtoolchain/2025.05/x-tools/arm-kobo-linux-gnueabihf"
+TOOLCHAIN="${KOBICARDS_TOOLCHAIN:-${2:-/toolchain}}"
 CC="$TOOLCHAIN/bin/arm-kobo-linux-gnueabihf-gcc"
 STRIP="$TOOLCHAIN/bin/arm-kobo-linux-gnueabihf-strip"
 READELF="$TOOLCHAIN/bin/arm-kobo-linux-gnueabihf-readelf"
@@ -11,7 +11,11 @@ SYSROOT="$TOOLCHAIN/arm-kobo-linux-gnueabihf/sysroot"
 OUT="$REPO/build-kobo/kobicards"
 
 mkdir -p "$REPO/build-kobo"
-chmod +x "$TOOLCHAIN"/bin/* 2>/dev/null || true
+if [ ! -x "$CC" ]; then
+  echo "Kobo compiler not found: $CC" >&2
+  echo "Set KOBICARDS_TOOLCHAIN or pass the toolchain directory as argument 2." >&2
+  exit 2
+fi
 "$CC" --sysroot="$SYSROOT" -O3 -pipe -std=gnu11 -Wall -Wextra -Werror \
   -Wno-error=stringop-overread -Wno-unused-function \
   -fno-strict-aliasing -ffunction-sections -fdata-sections \

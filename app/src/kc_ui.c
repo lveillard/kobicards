@@ -121,10 +121,40 @@ static void circle(Canvas *c, int center_x, int center_y, int radius,
         fill(c, (KcRect){center_x + x, center_y + y, 1, 1}, color);
 }
 
+static void stamp(Canvas *c, int center_x, int center_y, int radius,
+                  uint8_t style, uint32_t color) {
+  if (style != 2) {
+    circle(c, center_x, center_y, radius, color);
+    return;
+  }
+  int major = radius * 3 / 2;
+  int minor = radius / 2;
+  if (major < 2)
+    major = 2;
+  if (minor < 1)
+    minor = 1;
+  int64_t major_squared = (int64_t)major * major;
+  int64_t minor_squared = (int64_t)minor * minor;
+  for (int y = -major; y <= major; ++y) {
+    for (int x = -major; x <= major; ++x) {
+      int u = (819 * x + 574 * y) / 1000;
+      int v = (-574 * x + 819 * y) / 1000;
+      if ((int64_t)u * u * minor_squared +
+              (int64_t)v * v * major_squared <=
+          major_squared * minor_squared)
+        fill(c, (KcRect){center_x + x, center_y + y, 1, 1}, color);
+    }
+  }
+}
+
 static int stroke_radius(const KcInkStroke *stroke, const KcInkPoint *point) {
   int diameter = stroke->base_size;
   if (stroke->pressure_mode == 1)
-    diameter += (int)((uint32_t)stroke->base_size * point->pressure / 65535U);
+    diameter = (int)((uint32_t)stroke->base_size *
+                     (40U + (uint32_t)point->pressure * 120U / 65535U) /
+                     100U);
+  if (stroke->style == 1)
+    diameter = diameter * 4 / 3;
   if (stroke->style == 3)
     diameter = diameter * 3 / 2;
   else if (stroke->style == 4)
@@ -146,11 +176,17 @@ static uint32_t mix_with_white(uint32_t color, unsigned amount) {
 
 static uint32_t stroke_color(const KcInkStroke *stroke,
                              const KcInkPoint *point) {
-  if (stroke->style == 4)
-    return mix_with_white(stroke->color, 90U);
+  if (stroke->style == 4) {
+    unsigned lighten = 173U;
+    if (stroke->pressure_mode == 2)
+      lighten +=
+          (65535U - (unsigned)point->pressure) * (255U - 173U) / 65535U;
+    return mix_with_white(stroke->color, lighten);
+  }
   if (stroke->pressure_mode != 2)
     return stroke->color;
-  unsigned lighten = 168U - (unsigned)point->pressure * 144U / 65535U;
+  unsigned lighten =
+      (65535U - (unsigned)point->pressure) * 166U / 65535U;
   return mix_with_white(stroke->color, lighten);
 }
 
@@ -173,8 +209,8 @@ static void draw_ink_stroke(Canvas *c, const KcInkDocument *document,
         source.width < source.height ? source.width : source.height;
     int initial_radius =
         stroke_radius(stroke, previous) * radius_scale / source_scale;
-    circle(c, previous_x, previous_y, initial_radius,
-           stroke_color(stroke, previous));
+    stamp(c, previous_x, previous_y, initial_radius, stroke->style,
+          stroke_color(stroke, previous));
     for (uint32_t i = first + 1U; i < stroke->point_count; ++i) {
       const KcInkPoint *point = &document->points[stroke->first_point + i];
       int point_x =
@@ -196,7 +232,7 @@ static void draw_ink_stroke(Canvas *c, const KcInkDocument *document,
         int radius = radius0 + (radius1 - radius0) * step / steps;
         uint32_t color = step * 2 < steps ? stroke_color(stroke, previous)
                                          : stroke_color(stroke, point);
-        circle(c, x, y, radius, color);
+        stamp(c, x, y, radius, stroke->style, color);
       }
       previous_x = point_x;
       previous_y = point_y;
@@ -431,15 +467,33 @@ static const KcCellRow *cell_for(const KcApp *app, int64_t layer) {
   return NULL;
 }
 
-static void content_box(Canvas *c, int y, const char *label, const char *text) {
+static const KcInkDocument *ink_for(const KcApp *app, int64_t layer) {
+  for (size_t i = 0; i < app->cell_count; ++i)
+    if (app->cells[i].layer_id == layer)
+      return &app->cell_ink[i];
+  return NULL;
+}
+
+static const char *selected_deck_title(const KcApp *app) {
+  return app->deck_title[0] ? app->deck_title : "DECK";
+}
+
+static void content_box(Canvas *c, int y, const char *label, const char *text,
+                        const KcInkDocument *ink) {
   KcRect r = {52, y, c->width - 104, 250};
   fill(c, r, CARD);
   border(c, r, 2, INK);
   draw_text(c, label, r.x + 28, r.y + 55, 28, PURPLE, false);
-  const char *value = text && *text ? text : "EMPTY";
+  bool has_ink = ink && kc_ink_has_content(ink);
+  const char *value = text && *text ? text : (has_ink ? "" : "EMPTY");
   draw_wrapped_center(c, value,
                       (KcRect){r.x + 28, r.y + 72, r.width - 56, r.height - 88},
                       text && *text ? INK : MUTED);
+  if (has_ink)
+    draw_ink(c, ink,
+             (KcRect){KC_EDITOR_X, KC_EDITOR_Y, KC_EDITOR_WIDTH,
+                      KC_EDITOR_HEIGHT},
+             (KcRect){r.x + 24, r.y + 70, r.width - 48, r.height - 84});
 }
 
 static void layer_tabs(Canvas *c, KcUiFrame *frame, const KcLayerRow *layers,
@@ -451,11 +505,24 @@ static void layer_tabs(Canvas *c, KcUiFrame *frame, const KcLayerRow *layers,
   size_t page_count = count - page_start;
   if (page_count > 6)
     page_count = 6;
+  bool previous = page_start > 0;
+  bool next = page_start + page_count < count;
   int gap = 12;
-  int width = (1160 - gap * ((int)page_count - 1)) / (int)page_count;
+  int nav_width = (previous ? 92 : 0) + (next ? 92 : 0);
+  int start_x = 52 + (previous ? 92 : 0);
+  int width =
+      (1160 - nav_width - gap * ((int)page_count - 1)) / (int)page_count;
+  if (previous) {
+    KcRect rect = {52, y, 80, 72};
+    fill(c, rect, CARD);
+    border(c, rect, 2, INK);
+    draw_text(c, "‹", rect.x + rect.width / 2, rect.y + 47, 34, INK, true);
+    add_control(frame, "tabs.previous", rect, action,
+                (int64_t)(page_start - 1));
+  }
   for (size_t visible = 0; visible < page_count; ++visible) {
     size_t index = page_start + visible;
-    KcRect rect = {52 + (width + gap) * (int)visible, y, width, 72};
+    KcRect rect = {start_x + (width + gap) * (int)visible, y, width, 72};
     fill(c, rect, index == active ? PURPLE_LIGHT : CARD);
     border(c, rect, 2, index == active ? PURPLE : INK);
     draw_text(c, layers[index].label, rect.x + rect.width / 2, rect.y + 46, 24,
@@ -463,6 +530,58 @@ static void layer_tabs(Canvas *c, KcUiFrame *frame, const KcLayerRow *layers,
     char id[64];
     snprintf(id, sizeof(id), "%s.%s", id_prefix, layers[index].layer_key);
     add_control(frame, id, rect, action, (int64_t)index);
+  }
+  if (next) {
+    KcRect rect = {1132, y, 80, 72};
+    fill(c, rect, CARD);
+    border(c, rect, 2, INK);
+    draw_text(c, "›", rect.x + rect.width / 2, rect.y + 47, 34, INK, true);
+    add_control(frame, "tabs.next", rect, action,
+                (int64_t)(page_start + page_count));
+  }
+}
+
+static void cell_tabs(Canvas *c, KcUiFrame *frame, const KcCellRow *cells,
+                      size_t count, size_t active, int y) {
+  if (!count)
+    return;
+  size_t page_start = active / 6U * 6U;
+  size_t page_count = count - page_start;
+  if (page_count > 6)
+    page_count = 6;
+  bool previous = page_start > 0;
+  bool next = page_start + page_count < count;
+  int gap = 12;
+  int nav_width = (previous ? 92 : 0) + (next ? 92 : 0);
+  int start_x = 52 + (previous ? 92 : 0);
+  int width =
+      (1160 - nav_width - gap * ((int)page_count - 1)) / (int)page_count;
+  if (previous) {
+    KcRect rect = {52, y, 80, 72};
+    fill(c, rect, CARD);
+    border(c, rect, 2, INK);
+    draw_text(c, "‹", rect.x + rect.width / 2, rect.y + 47, 34, INK, true);
+    add_control(frame, "cells.previous", rect, KC_ACTION_SELECT_CELL,
+                (int64_t)(page_start - 1));
+  }
+  for (size_t visible = 0; visible < page_count; ++visible) {
+    size_t index = page_start + visible;
+    KcRect rect = {start_x + (width + gap) * (int)visible, y, width, 72};
+    fill(c, rect, index == active ? PURPLE_LIGHT : CARD);
+    border(c, rect, 2, index == active ? PURPLE : INK);
+    draw_text(c, cells[index].label, rect.x + rect.width / 2, rect.y + 46, 24,
+              INK, true);
+    char id[64];
+    snprintf(id, sizeof(id), "cell.%s", cells[index].layer_key);
+    add_control(frame, id, rect, KC_ACTION_SELECT_CELL, (int64_t)index);
+  }
+  if (next) {
+    KcRect rect = {1132, y, 80, 72};
+    fill(c, rect, CARD);
+    border(c, rect, 2, INK);
+    draw_text(c, "›", rect.x + rect.width / 2, rect.y + 47, 34, INK, true);
+    add_control(frame, "cells.next", rect, KC_ACTION_SELECT_CELL,
+                (int64_t)(page_start + page_count));
   }
 }
 
@@ -479,8 +598,8 @@ static void selector(Canvas *c, KcUiFrame *frame, const char *id, KcRect rect,
 
 static void ink_toolbar(Canvas *c, KcUiFrame *frame, const KcApp *app, int y) {
   static const char *tools[] = {"PEN", "STROKE ERASER", "PIXEL ERASER"};
-  static const char *styles[] = {"ROUND", "MARKER", "PENCIL", "BRUSH",
-                                 "HIGHLIGHT"};
+  static const char *styles[] = {"BALLPOINT", "FOUNTAIN", "CALLIGRAPHY",
+                                 "BRUSH", "HIGHLIGHT"};
   static const char *pressure[] = {"FIXED", "PRESSURE SIZE", "PRESSURE TONE"};
   for (int i = 0; i < 3; ++i) {
     char id[32];
@@ -507,14 +626,14 @@ static void ink_toolbar(Canvas *c, KcUiFrame *frame, const KcApp *app, int y) {
   for (int i = 0; i < 3; ++i) {
     char id[32];
     snprintf(id, sizeof(id), "ink.pressure.%d", i);
-    selector(c, frame, id, (KcRect){52 + i * 240, y + 152, 228, 64},
+    selector(c, frame, id, (KcRect){52 + i * 213, y + 152, 205, 64},
              pressure[i], KC_ACTION_SET_INK_PRESSURE, i,
              app->pressure_mode == i);
   }
   size_t colors = kc_app_ink_palette_count();
-  int swatch = 50;
-  int gap = 6;
-  int start_x = 766;
+  int swatch = 45;
+  int gap = 5;
+  int start_x = 717;
   for (size_t i = 0; i < colors; ++i) {
     KcRect rect = {start_x + (int)i * (swatch + gap), y + 157, swatch, swatch};
     fill(c, rect, kc_app_ink_palette_color(i));
@@ -563,6 +682,16 @@ static void keyboard(Canvas *c, KcUiFrame *frame, const KcApp *app) {
   for (int row = 0; row < 3; ++row) {
     for (int column = 0; column < 10; ++column) {
       int codepoint = keys[layout][row * 10 + column];
+      if (!app->keyboard_shift) {
+        if (codepoint >= 'A' && codepoint <= 'Z')
+          codepoint += 'a' - 'A';
+        else if (codepoint == 0x00d1 || codepoint == 0x00c1 ||
+                 codepoint == 0x00c9 || codepoint == 0x00cd)
+          codepoint += 0x20;
+        else if ((codepoint >= 0x0391 && codepoint <= 0x03a1) ||
+                 (codepoint >= 0x03a3 && codepoint <= 0x03ab))
+          codepoint += 0x20;
+      }
       char label[5];
       encode_codepoint(codepoint, label);
       char id[32];
@@ -573,13 +702,15 @@ static void keyboard(Canvas *c, KcUiFrame *frame, const KcApp *app) {
     }
   }
   static const char *layout_names[] = {"LATIN", "GREEK", "KANA"};
-  selector(c, frame, "keyboard.layout", (KcRect){52, 1360, 250, 76},
+  selector(c, frame, "keyboard.layout", (KcRect){52, 1360, 190, 76},
            layout_names[layout], KC_ACTION_CYCLE_KEYBOARD, 0, true);
-  selector(c, frame, "keyboard.space", (KcRect){314, 1360, 454, 76}, "SPACE",
+  selector(c, frame, "keyboard.shift", (KcRect){254, 1360, 190, 76}, "SHIFT",
+           KC_ACTION_TOGGLE_KEYBOARD_SHIFT, 0, app->keyboard_shift);
+  selector(c, frame, "keyboard.space", (KcRect){456, 1360, 350, 76}, "SPACE",
            KC_ACTION_INSERT_CODEPOINT, ' ', false);
-  selector(c, frame, "keyboard.backspace", (KcRect){780, 1360, 270, 76},
+  selector(c, frame, "keyboard.backspace", (KcRect){818, 1360, 250, 76},
            "BACKSPACE", KC_ACTION_BACKSPACE, 0, false);
-  selector(c, frame, "keyboard.hide", (KcRect){1062, 1360, 150, 76}, "HIDE",
+  selector(c, frame, "keyboard.hide", (KcRect){1080, 1360, 132, 76}, "HIDE",
            KC_ACTION_TOGGLE_KEYBOARD, 0, false);
 }
 
@@ -595,7 +726,7 @@ bool kc_ui_render(const KcApp *app, uint32_t *pixels, int stride,
     button(&c, frame, "app.exit", (KcRect){1068, 26, 164, 78}, "EXIT",
            KC_ACTION_EXIT, 0, CARD);
     draw_text(&c, "DECKS", 52, 205, 30, MUTED, false);
-    int y = 246;
+    int y = 190;
     for (size_t i = 0; i < app->deck_count; i++, y += 188) {
       KcRect r = {52, y, 1160, 154};
       fill(&c, r, CARD);
@@ -605,8 +736,24 @@ bool kc_ui_render(const KcApp *app, uint32_t *pixels, int stride,
       snprintf(id, sizeof(id), "deck.%s", app->decks[i].deck_key);
       add_control(frame, id, r, KC_ACTION_SELECT_DECK, app->decks[i].deck_id);
     }
+    if (app->deck_offset > 0)
+      button(&c, frame, "decks.previous", (KcRect){52, 1480, 260, 90},
+             "PREVIOUS", KC_ACTION_PAGE_DECKS, -1, CARD);
+    button(&c, frame, "decks.new", (KcRect){382, 1480, 500, 90}, "NEW DECK",
+           KC_ACTION_NEW_DECK, 0, PURPLE);
+    if (app->deck_has_next)
+      button(&c, frame, "decks.next", (KcRect){952, 1480, 260, 90}, "NEXT",
+             KC_ACTION_PAGE_DECKS, 1, CARD);
+  } else if (app->screen == KC_SCREEN_DECK_HOME) {
+    top(&c, frame, selected_deck_title(app), true);
+    button(&c, frame, "deck.study", (KcRect){52, 260, 1160, 190}, "STUDY",
+           KC_ACTION_OPEN_STUDY, 0, PURPLE);
+    button(&c, frame, "deck.explore", (KcRect){52, 490, 1160, 190},
+           "EXPLORE", KC_ACTION_OPEN_EXPLORE, 0, CARD);
   } else if (app->screen == KC_SCREEN_PROFILES) {
-    top(&c, frame, "STUDY PROFILES", true);
+    top(&c, frame, "STUDY PATHS", true);
+    button(&c, frame, "profiles.new", (KcRect){1018, 26, 214, 78},
+           "NEW PATH", KC_ACTION_NEW_PROFILE, 0, CARD);
     int y = 190;
     for (size_t i = 0; i < app->profile_count; i++, y += 172) {
       KcRect r = {52, y, 1160, 138};
@@ -618,8 +765,120 @@ bool kc_ui_render(const KcApp *app, uint32_t *pixels, int stride,
       add_control(frame, id, r, KC_ACTION_SELECT_PROFILE,
                   app->profiles[i].profile_id);
     }
+    if (app->profile_offset > 0)
+      button(&c, frame, "profiles.previous", (KcRect){52, 1480, 300, 90},
+             "PREVIOUS", KC_ACTION_PAGE_PROFILES, -1, CARD);
+    if (app->profile_has_next)
+      button(&c, frame, "profiles.next", (KcRect){912, 1480, 300, 90},
+             "NEXT", KC_ACTION_PAGE_PROFILES, 1, CARD);
+  } else if (app->screen == KC_SCREEN_EXPLORE_LIST) {
+    top(&c, frame, "EXPLORE", true);
+    button(&c, frame, "concept.new", (KcRect){1018, 26, 214, 78},
+           "NEW CARD", KC_ACTION_NEW_CONCEPT, 0, CARD);
+    int y = 165;
+    for (size_t i = 0; i < app->explore_count; ++i, y += 158) {
+      KcRect rect = {52, y, 1160, 128};
+      fill(&c, rect, CARD);
+      border(&c, rect, 2, INK);
+      const char *label = app->explore_concepts[i].canonical_key[0]
+                              ? app->explore_concepts[i].canonical_key
+                              : app->explore_concepts[i].concept_key;
+      draw_text(&c, label, rect.x + 30, rect.y + 78, 38, INK, false);
+      char id[64];
+      snprintf(id, sizeof(id), "concept.%s",
+               app->explore_concepts[i].concept_key);
+      add_control(frame, id, rect, KC_ACTION_SELECT_CONCEPT,
+                  app->explore_concepts[i].concept_id);
+    }
+    if (app->explore_offset > 0)
+      button(&c, frame, "explore.previous", (KcRect){52, 1480, 300, 90},
+             "PREVIOUS", KC_ACTION_PAGE_EXPLORE, -1, CARD);
+    if (app->explore_has_next)
+      button(&c, frame, "explore.next", (KcRect){912, 1480, 300, 90}, "NEXT",
+             KC_ACTION_PAGE_EXPLORE, 1, CARD);
+  } else if (app->screen == KC_SCREEN_EXPLORE_CARD) {
+    top(&c, frame, "CARD", true);
+    button(&c, frame, "card.layout", (KcRect){842, 26, 208, 78},
+           app->explore_stacked ? "FOCUS" : "STACK",
+           KC_ACTION_TOGGLE_CARD_LAYOUT, 0, CARD);
+    button(&c, frame, "card.edit", (KcRect){1068, 26, 164, 78}, "EDIT",
+           KC_ACTION_EDIT_CELL, 0, CARD);
+    cell_tabs(&c, frame, app->cells, app->cell_count, app->active_cell, 180);
+    if (!app->explore_stacked && app->active_cell < app->cell_count)
+      content_box(&c, 285, app->cells[app->active_cell].label,
+                  app->cells[app->active_cell].has_text
+                      ? app->cells[app->active_cell].text
+                      : "",
+                  &app->cell_ink[app->active_cell]);
+    else if (app->explore_stacked) {
+      size_t start = app->active_cell / 4U * 4U;
+      int y = 285;
+      for (size_t i = start; i < app->cell_count && i < start + 4U; ++i) {
+        content_box(&c, y, app->cells[i].label,
+                    app->cells[i].has_text ? app->cells[i].text : "",
+                    &app->cell_ink[i]);
+        y += 290;
+      }
+    }
+  } else if (app->screen == KC_SCREEN_NAME_ENTRY) {
+    static const char *titles[] = {"NEW DECK", "NEW CARD", "NEW PATH"};
+    static const char *labels[] = {"DECK NAME", "CARD NAME", "PATH NAME"};
+    top(&c, frame, titles[app->create_kind], false);
+    button(&c, frame, "create.cancel", (KcRect){32, 26, 164, 78}, "CANCEL",
+           KC_ACTION_BACK, 0, CARD);
+    button(&c, frame, "create.next", (KcRect){1068, 26, 164, 78},
+           app->create_kind == KC_CREATE_PROFILE ? "NEXT" : "CREATE",
+           KC_ACTION_SUBMIT_NAME, 0, PURPLE);
+    draw_text(&c, labels[app->create_kind], 52, 220, 28, MUTED, false);
+    KcRect name_box = {52, 255, 1160, 190};
+    fill(&c, name_box, CARD);
+    border(&c, name_box, 3, PURPLE);
+    draw_wrapped_center(&c,
+                        app->create_text[0] ? app->create_text : "ENTER A NAME",
+                        (KcRect){82, 280, 1100, 140},
+                        app->create_text[0] ? INK : MUTED);
+    if (app->error[0])
+      draw_text(&c, app->error, c.width / 2, 510, 30, RED, true);
+    keyboard(&c, frame, app);
+  } else if (app->screen == KC_SCREEN_PROFILE_BUILDER) {
+    top(&c, frame, "BUILD PATH", true);
+    draw_text(&c, "LAYER", 52, 185, 26, MUTED, false);
+    draw_text(&c, "PROMPT", 760, 185, 26, MUTED, true);
+    draw_text(&c, "ANSWER", 1060, 185, 26, MUTED, true);
+    size_t start = (size_t)app->builder_offset;
+    size_t end = start + 12U;
+    if (end > app->builder_layer_count)
+      end = app->builder_layer_count;
+    int y = 215;
+    for (size_t i = start; i < end; ++i, y += 92) {
+      draw_text(&c, app->builder_layers[i].label, 52, y + 48, 30, INK, false);
+      char id[64];
+      snprintf(id, sizeof(id), "builder.input.%s",
+               app->builder_layers[i].layer_key);
+      selector(&c, frame, id, (KcRect){635, y, 250, 70}, "PROMPT",
+               KC_ACTION_TOGGLE_PROFILE_INPUT, (int64_t)i,
+               app->builder_inputs[i]);
+      snprintf(id, sizeof(id), "builder.output.%s",
+               app->builder_layers[i].layer_key);
+      selector(&c, frame, id, (KcRect){915, y, 297, 70}, "ANSWER",
+               KC_ACTION_TOGGLE_PROFILE_OUTPUT, (int64_t)i,
+               app->builder_outputs[i]);
+    }
+    if (app->builder_offset > 0)
+      button(&c, frame, "builder.previous", (KcRect){52, 1360, 280, 82},
+             "PREVIOUS", KC_ACTION_PAGE_BUILDER, -1, CARD);
+    if ((size_t)app->builder_offset + 12U < app->builder_layer_count)
+      button(&c, frame, "builder.next", (KcRect){932, 1360, 280, 82}, "NEXT",
+             KC_ACTION_PAGE_BUILDER, 1, CARD);
+    if (app->error[0])
+      draw_text(&c, app->error, c.width / 2, 1335, 28, RED, true);
+    button(&c, frame, "builder.save", (KcRect){382, 1480, 500, 100},
+           app->builder_editing ? "SAVE PATH" : "CREATE PATH",
+           KC_ACTION_SAVE_PROFILE, 0, PURPLE);
   } else if (app->screen == KC_SCREEN_SESSION_SETUP) {
     top(&c, frame, "REVIEW SETUP", true);
+    button(&c, frame, "profile.edit", (KcRect){1018, 26, 214, 78},
+           "EDIT PATH", KC_ACTION_EDIT_PROFILE, 0, CARD);
     draw_text(&c, "PROMPT", 52, 220, 28, MUTED, false);
     int y = 260;
     for (size_t i = 0; i < app->input_count; i++, y += 76)
@@ -647,22 +906,27 @@ bool kc_ui_render(const KcApp *app, uint32_t *pixels, int stride,
   } else if (app->screen == KC_SCREEN_REVIEW_QUESTION ||
              app->screen == KC_SCREEN_REVIEW_ANSWER) {
     top(&c, frame,
-        app->screen == KC_SCREEN_REVIEW_QUESTION ? "QUESTION" : "CHECK", true);
+        app->screen == KC_SCREEN_REVIEW_QUESTION ? "QUESTION" : "CHECK",
+        app->screen == KC_SCREEN_REVIEW_ANSWER);
+    button(&c, frame, "review.exit", (KcRect){1068, 26, 164, 78}, "EXIT",
+           KC_ACTION_EXIT_SESSION, 0, CARD);
     layer_tabs(&c, frame, app->inputs, app->input_count, app->active_input, 160,
                KC_ACTION_SELECT_INPUT, "input");
     const KcCellRow *prompt =
         cell_for(app, app->inputs[app->active_input].layer_id);
     content_box(&c, 250, app->inputs[app->active_input].label,
-                prompt && prompt->has_text ? prompt->text : "");
+                prompt && prompt->has_text ? prompt->text : "",
+                ink_for(app, app->inputs[app->active_input].layer_id));
     if (app->screen == KC_SCREEN_REVIEW_ANSWER) {
-      button(&c, frame, "review.edit", (KcRect){1068, 26, 164, 78}, "EDIT",
+      button(&c, frame, "review.edit", (KcRect){880, 26, 164, 78}, "EDIT",
              KC_ACTION_EDIT_LAYER, 0, CARD);
       layer_tabs(&c, frame, app->outputs, app->output_count, app->active_output,
                  540, KC_ACTION_SELECT_OUTPUT, "output");
       const KcCellRow *answer =
           cell_for(app, app->outputs[app->active_output].layer_id);
       content_box(&c, 630, app->outputs[app->active_output].label,
-                  answer && answer->has_text ? answer->text : "");
+                  answer && answer->has_text ? answer->text : "",
+                  ink_for(app, app->outputs[app->active_output].layer_id));
       draw_text(&c, "YOUR ATTEMPT", 52, 955, 28, MUTED, false);
       KcRect attempt_preview = {52, 985, 1160, 330};
       fill(&c, attempt_preview, CARD);
@@ -695,23 +959,31 @@ bool kc_ui_render(const KcApp *app, uint32_t *pixels, int stride,
            KC_ACTION_CANCEL_EDITOR, 0, CARD);
     button(&c, frame, "editor.save", (KcRect){1068, 26, 164, 78}, "SAVE",
            KC_ACTION_SAVE_EDITOR, 0, PURPLE);
-    draw_text(&c, "TEXT", 52, 180, 28, MUTED, false);
-    selector(&c, frame, "editor.keyboard", (KcRect){982, 150, 230, 60},
-             "KEYBOARD", KC_ACTION_TOGGLE_KEYBOARD, 0,
-             app->keyboard_visible);
-    KcRect text_box = {52, 205, 1160, 180};
-    fill(&c, text_box, CARD);
-    border(&c, text_box, 2, INK);
-    draw_wrapped_center(
-        &c, app->editor_text[0] ? app->editor_text : "TYPE OR DRAW BELOW",
-        (KcRect){80, 220, 1104, 145}, app->editor_text[0] ? INK : MUTED);
-    ink_toolbar(&c, frame, app, 410);
-    KcRect editor_canvas = {KC_EDITOR_X, KC_EDITOR_Y, KC_EDITOR_WIDTH,
-                            app->keyboard_visible ? 400 : KC_EDITOR_HEIGHT};
-    fill(&c, editor_canvas, CARD);
-    border(&c, editor_canvas, 2, INK);
-    draw_ink(&c, &app->editor_ink, editor_canvas, editor_canvas);
-    if (app->keyboard_visible)
+    if (app->editor_capability != KC_LAYER_INK) {
+      draw_text(&c, "TEXT", 52, 180, 28, MUTED, false);
+      selector(&c, frame, "editor.keyboard", (KcRect){982, 150, 230, 60},
+               "KEYBOARD", KC_ACTION_TOGGLE_KEYBOARD, 0,
+               app->keyboard_visible);
+      KcRect text_box = {52, 205, 1160, 180};
+      fill(&c, text_box, CARD);
+      border(&c, text_box, 2, INK);
+      draw_wrapped_center(
+          &c, app->editor_text[0]
+                  ? app->editor_text
+                  : (app->editor_capability == KC_LAYER_TEXT
+                         ? "TYPE HERE"
+                         : "TYPE OR DRAW BELOW"),
+          (KcRect){80, 220, 1104, 145}, app->editor_text[0] ? INK : MUTED);
+    }
+    if (app->editor_capability != KC_LAYER_TEXT) {
+      ink_toolbar(&c, frame, app, 410);
+      KcRect editor_canvas = {KC_EDITOR_X, KC_EDITOR_Y, KC_EDITOR_WIDTH,
+                              app->keyboard_visible ? 400 : KC_EDITOR_HEIGHT};
+      fill(&c, editor_canvas, CARD);
+      border(&c, editor_canvas, 2, INK);
+      draw_ink(&c, &app->editor_ink, editor_canvas, editor_canvas);
+    }
+    if (app->keyboard_visible && app->editor_capability != KC_LAYER_INK)
       keyboard(&c, frame, app);
   } else if (app->screen == KC_SCREEN_SESSION_DONE) {
     top(&c, frame, "SESSION COMPLETE", true);
@@ -724,6 +996,8 @@ bool kc_ui_render(const KcApp *app, uint32_t *pixels, int stride,
              KC_ACTION_UNDO, 0, CARD);
   } else {
     top(&c, frame, "UNABLE TO OPEN", false);
+    button(&c, frame, "error.exit", (KcRect){1068, 26, 164, 78}, "EXIT",
+           KC_ACTION_EXIT, 0, CARD);
     draw_text(&c, app->error, c.width / 2, 600, 34, RED, true);
   }
   frame->refresh = (KcRefreshRequest){{0, 0, KC_SCREEN_WIDTH, KC_SCREEN_HEIGHT},
@@ -798,6 +1072,53 @@ KcResult kc_ui_activate(KcApp *app, const KcControl *c, int64_t now, int day) {
   switch (c->action) {
   case KC_ACTION_SELECT_DECK:
     return kc_app_select_deck(app, c->value);
+  case KC_ACTION_PAGE_DECKS:
+    return kc_app_page_decks(app, (int)c->value);
+  case KC_ACTION_PAGE_PROFILES:
+    return kc_app_page_profiles(app, (int)c->value);
+  case KC_ACTION_NEW_DECK:
+    return kc_app_begin_create(app, KC_CREATE_DECK);
+  case KC_ACTION_NEW_CONCEPT:
+    return kc_app_begin_create(app, KC_CREATE_CONCEPT);
+  case KC_ACTION_NEW_PROFILE:
+    return kc_app_begin_create(app, KC_CREATE_PROFILE);
+  case KC_ACTION_SUBMIT_NAME:
+    return kc_app_submit_name(app, now);
+  case KC_ACTION_TOGGLE_PROFILE_INPUT:
+    kc_app_toggle_builder_layer(app, (size_t)c->value, false);
+    return KC_OK;
+  case KC_ACTION_TOGGLE_PROFILE_OUTPUT:
+    kc_app_toggle_builder_layer(app, (size_t)c->value, true);
+    return KC_OK;
+  case KC_ACTION_PAGE_BUILDER: {
+    int next = app->builder_offset + (int)c->value * 12;
+    if (next < 0)
+      next = 0;
+    if ((size_t)next < app->builder_layer_count)
+      app->builder_offset = next;
+    return KC_OK;
+  }
+  case KC_ACTION_SAVE_PROFILE:
+    return kc_app_save_profile(app, now);
+  case KC_ACTION_EDIT_PROFILE:
+    return kc_app_edit_profile(app);
+  case KC_ACTION_TOGGLE_CARD_LAYOUT:
+    return kc_app_toggle_explore_layout(app);
+  case KC_ACTION_OPEN_STUDY:
+    return kc_app_open_study(app);
+  case KC_ACTION_OPEN_EXPLORE:
+    return kc_app_open_explore(app);
+  case KC_ACTION_PAGE_EXPLORE:
+    return kc_app_page_explore(app, (int)c->value);
+  case KC_ACTION_SELECT_CONCEPT:
+    return kc_app_select_explore_concept(app, c->value);
+  case KC_ACTION_SELECT_CELL:
+    kc_app_select_cell(app, (size_t)c->value);
+    return KC_OK;
+  case KC_ACTION_EDIT_CELL:
+    if (app->active_cell >= app->cell_count)
+      return KC_ERR_INVARIANT;
+    return kc_app_open_editor(app, app->cells[app->active_cell].layer_id);
   case KC_ACTION_SELECT_PROFILE:
     return kc_app_select_profile(app, c->value);
   case KC_ACTION_START_REVIEW:
@@ -856,11 +1177,17 @@ KcResult kc_ui_activate(KcApp *app, const KcControl *c, int64_t now, int day) {
   case KC_ACTION_EXIT:
     app->quit_requested = true;
     return KC_OK;
+  case KC_ACTION_EXIT_SESSION:
+    kc_app_exit_session(app);
+    return KC_OK;
   case KC_ACTION_TOGGLE_KEYBOARD:
     kc_app_toggle_keyboard(app);
     return KC_OK;
   case KC_ACTION_CYCLE_KEYBOARD:
     kc_app_cycle_keyboard_layout(app);
+    return KC_OK;
+  case KC_ACTION_TOGGLE_KEYBOARD_SHIFT:
+    kc_app_toggle_keyboard_shift(app);
     return KC_OK;
   case KC_ACTION_INSERT_CODEPOINT: {
     char utf8[5];

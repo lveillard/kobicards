@@ -99,6 +99,7 @@ typedef struct {
   size_t event_read;
   size_t event_write;
   FILE *log_file;
+  bool fatal_event;
 } KoboContext;
 
 static volatile sig_atomic_t stop_requested;
@@ -113,6 +114,13 @@ static uint64_t monotonic_ms(void) {
   clock_gettime(CLOCK_MONOTONIC, &value);
   return (uint64_t)value.tv_sec * 1000ULL +
          (uint64_t)value.tv_nsec / 1000000ULL;
+}
+
+static int64_t wall_clock_ms(void) {
+  struct timespec value;
+  if (clock_gettime(CLOCK_REALTIME, &value) != 0)
+    return 0;
+  return (int64_t)value.tv_sec * 1000 + value.tv_nsec / 1000000;
 }
 
 static int clamp_int(int value, int low, int high) {
@@ -421,6 +429,7 @@ static bool next_event(KcPlatform *platform, KcEvent *event, int timeout_ms) {
     if (errno == EINTR)
       return false;
     log_event(platform, "poll_failed", strerror(errno));
+    context->fatal_event = true;
     *event = (KcEvent){.kind = KC_EVENT_QUIT};
     return true;
   }
@@ -566,12 +575,15 @@ int main(int argc, char **argv) {
     return 2;
   }
   log_event(&context.platform, "startup", "platform=kobo schema=1");
-  if (kc_db_open(&database, database_path, false) != KC_OK ||
-      kc_db_check(&database, false) != KC_OK) {
+  if (kc_db_open(&database, database_path, false) != KC_OK) {
     log_event(&context.platform, "database_failed", kc_db_error(&database));
     goto cleanup;
   }
   database_open = true;
+  if (kc_db_check(&database, false) != KC_OK) {
+    log_event(&context.platform, "database_failed", kc_db_error(&database));
+    goto cleanup;
+  }
   if (!kc_fonts_load(&fonts, primary_font, fallback_font)) {
     log_event(&context.platform, "fonts_failed", "unable to load font assets");
     goto cleanup;
@@ -588,6 +600,9 @@ int main(int argc, char **argv) {
   }
 
   bool running = true;
+  bool clean_exit = false;
+  bool pen_active = false;
+  uint64_t ignore_finger_until_ms = 0;
   const char *heartbeat_path = getenv("KOBICARDS_HEARTBEAT_FILE");
   uint64_t last_heartbeat_ms = 0;
   while (running) {
@@ -598,11 +613,22 @@ int main(int argc, char **argv) {
     if (event.kind == KC_EVENT_QUIT || event.kind == KC_EVENT_POWER) {
       log_event(&context.platform, "shutdown_requested",
                 event.kind == KC_EVENT_POWER ? "power button" : "signal");
+      clean_exit = !context.fatal_event;
       break;
     }
     if (event.kind != KC_EVENT_POINTER)
       continue;
     KcPointerEvent *pointer = &event.value.pointer;
+    if (pointer->tool != KC_POINTER_FINGER) {
+      if (pointer->phase == KC_POINTER_DOWN)
+        pen_active = true;
+      else if (pointer->phase == KC_POINTER_UP) {
+        pen_active = false;
+        ignore_finger_until_ms = pointer->timestamp_ms + 1000U;
+      }
+    } else if (pen_active || pointer->timestamp_ms < ignore_finger_until_ms) {
+      continue;
+    }
     KcRect dirty;
     bool ink_changed =
         kc_app_handle_attempt_pointer(&app, pointer, &dirty) ||
@@ -626,6 +652,10 @@ int main(int argc, char **argv) {
           log_event(&context.platform, "render_failed", "ink commit");
           break;
         }
+        char detail[128];
+        snprintf(detail, sizeof(detail), "screen=%d tool=%d pressure=%d",
+                 app.screen, app.ink_tool, pointer->pressure);
+        log_event(&context.platform, "ink_commit", detail);
       }
     }
     if (pointer->phase != KC_POINTER_UP || ink_changed)
@@ -634,7 +664,7 @@ int main(int argc, char **argv) {
     if (!control)
       continue;
     KcScreen previous_screen = app.screen;
-    KcResult result = kc_ui_activate(&app, control, monotonic_ms(), study_day());
+    KcResult result = kc_ui_activate(&app, control, wall_clock_ms(), study_day());
     if (result != KC_OK) {
       char detail[192];
       snprintf(detail, sizeof(detail), "control=%s result=%d database=%s",
@@ -642,10 +672,16 @@ int main(int argc, char **argv) {
       log_event(&context.platform, "action_failed", detail);
       if (app.screen != KC_SCREEN_ERROR)
         continue;
+    } else {
+      char detail[160];
+      snprintf(detail, sizeof(detail), "control=%s from=%d to=%d", control->id,
+               previous_screen, app.screen);
+      log_event(&context.platform, "action", detail);
     }
     if (app.quit_requested) {
       log_event(&context.platform, "shutdown_requested", "exit control");
       running = false;
+      clean_exit = true;
       continue;
     }
     KcRefreshRequest request = {
@@ -660,7 +696,7 @@ int main(int argc, char **argv) {
       break;
     }
   }
-  exit_code = 0;
+  exit_code = clean_exit ? 0 : 1;
 
 cleanup:
   if (app_open)

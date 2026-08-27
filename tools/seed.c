@@ -76,10 +76,10 @@ static int seed_languages(KcDb *db, const char *path) {
       {"english", "(EN) MEANING", KC_LAYER_MIXED, 0},
       {"origin", "(JP) ORIGIN", KC_LAYER_MIXED, 0},
       {"notes-jp", "(JP) NOTES", KC_LAYER_MIXED, 0},
-      {"spanish", "(ES) SIGNIFICADO", KC_LAYER_MIXED, 0},
-      {"greek", "(EL) ΣΗΜΑΣΙΑ", KC_LAYER_MIXED, 0},
-      {"mnemonic-jp", "(JP) INVEROSÍMIL", KC_LAYER_MIXED, 0},
-      {"mnemonic-gr", "(EL) INVEROSÍMIL", KC_LAYER_MIXED, 0},
+      {"spanish", "(ES) MEANING", KC_LAYER_MIXED, 0},
+      {"greek", "(EL) MEANING", KC_LAYER_MIXED, 0},
+      {"mnemonic-jp", "(JP) MNEMONIC", KC_LAYER_MIXED, 0},
+      {"mnemonic-gr", "(EL) MNEMONIC", KC_LAYER_MIXED, 0},
   };
   int64_t deck = 0;
   KcResult result = kc_db_create_deck(db, "languages", "Languages", &deck);
@@ -180,7 +180,7 @@ static int seed_biology(KcDb *db, const char *path) {
       {"function", "Function", KC_LAYER_TEXT, 0},
       {"mechanism", "Mechanism", KC_LAYER_MIXED, 0},
       {"clue", "How to distinguish it", KC_LAYER_TEXT, 0},
-      {"sketch", "Esquema", KC_LAYER_INK, 0},
+      {"sketch", "Sketch", KC_LAYER_INK, 0},
       {"connection", "Connection", KC_LAYER_MIXED, 0},
   };
   int64_t deck = 0;

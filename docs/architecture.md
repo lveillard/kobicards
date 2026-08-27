@@ -13,8 +13,8 @@ This file records only decisions that cannot be expressed as constraints.
   later timezone or clock change cannot rewrite historical daily quotas.
 - Entities referenced by review events are archived, not reused. Explicit
   whole-deck deletion is the only destructive cascade.
-- Scene format v1 stores positioned text, shapes and strokes in logical screen
-  coordinates with stable element IDs, bounds, limits and a CRC.
+- Scene format v1 stores bounded ink strokes in logical screen coordinates
+  with stable stroke IDs and a CRC. Positioned text and shapes are not part of
+  the current format.
 - Sessions are ephemeral. Links and named reusable views get tables only when
   those features exist.
-

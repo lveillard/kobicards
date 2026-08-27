@@ -58,11 +58,46 @@ int main(int argc, char **argv) {
         kc_app_select_deck(&app, app.decks[0].deck_id) != KC_OK)
       return 1;
   }
-  if (!strcmp(argv[4], "setup") || !strcmp(argv[4], "question") ||
+  if (!strcmp(argv[4], "profiles") || !strcmp(argv[4], "setup") ||
+      !strcmp(argv[4], "question") ||
       !strcmp(argv[4], "answer")) {
+    if (kc_app_open_study(&app) != KC_OK)
+      return 1;
     if (!app.profile_count ||
         kc_app_select_profile(&app, app.profiles[0].profile_id) != KC_OK)
       return 1;
+  }
+  if (!strcmp(argv[4], "explore") || !strcmp(argv[4], "card") ||
+      !strcmp(argv[4], "editor") || !strcmp(argv[4], "newcard")) {
+    if (kc_app_open_explore(&app) != KC_OK)
+      return 1;
+    if ((!strcmp(argv[4], "card") || !strcmp(argv[4], "editor")) &&
+        (!app.explore_count ||
+         kc_app_select_explore_concept(
+             &app, app.explore_concepts[0].concept_id) != KC_OK))
+      return 1;
+    if (!strcmp(argv[4], "editor") &&
+        (!app.cell_count ||
+         kc_app_open_editor(&app, app.cells[0].layer_id) != KC_OK))
+      return 1;
+  }
+  if (!strcmp(argv[4], "newdeck")) {
+    kc_app_back(&app);
+    if (kc_app_begin_create(&app, KC_CREATE_DECK) != KC_OK)
+      return 1;
+  } else if (!strcmp(argv[4], "newcard")) {
+    if (kc_app_begin_create(&app, KC_CREATE_CONCEPT) != KC_OK)
+      return 1;
+  } else if (!strcmp(argv[4], "newpath") ||
+             !strcmp(argv[4], "builder")) {
+    if (kc_app_open_study(&app) != KC_OK ||
+        kc_app_begin_create(&app, KC_CREATE_PROFILE) != KC_OK)
+      return 1;
+    if (!strcmp(argv[4], "builder")) {
+      if (!kc_app_editor_insert_text(&app, "Custom recall") ||
+          kc_app_submit_name(&app, 2000000000000LL) != KC_OK)
+        return 1;
+    }
   }
   if (!strcmp(argv[4], "question") || !strcmp(argv[4], "answer")) {
     KcResult result = kc_app_start_review(&app, 2000000000000LL, 20, true);

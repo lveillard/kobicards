@@ -237,7 +237,8 @@ KcResult kc_db_create_schema(KcDb *db) {
       " after_step INTEGER NOT NULL, after_buried INTEGER NOT NULL, "
       "after_scheduler_version INTEGER NOT NULL, after_cell_revision INTEGER "
       "NOT NULL,"
-      " task_revision INTEGER NOT NULL, reverses_event_id INTEGER UNIQUE,"
+      " task_revision INTEGER NOT NULL, before_unlocked_band INTEGER NOT NULL,"
+      " after_unlocked_band INTEGER NOT NULL, reverses_event_id INTEGER UNIQUE,"
       " UNIQUE(operation_id,sequence),"
       " FOREIGN KEY(deck_id,concept_id) REFERENCES "
       "concepts(deck_id,concept_id) ON DELETE RESTRICT,"
@@ -325,6 +326,63 @@ KcResult kc_db_check(KcDb *db, bool full) {
     set_error(db, "unsupported schema version");
     return KC_ERR_CORRUPT;
   }
+  int overflow = 0;
+  if (single_int(db,
+                 "SELECT count(*) FROM (SELECT deck_id FROM layers GROUP BY "
+                 "deck_id HAVING count(*)>32 UNION ALL SELECT deck_id FROM "
+                 "cells GROUP BY deck_id,concept_id HAVING count(*)>32)",
+                 &overflow) != KC_OK)
+    return KC_ERR_SQLITE;
+  if (overflow) {
+    set_error(db, "a deck or card exceeds the 32-layer product limit");
+    return KC_ERR_INVARIANT;
+  }
+  int invalid_text = 0;
+  if (single_int(
+          db,
+          "SELECT count(*) FROM cells WHERE plain_text='' OR length(CAST("
+          "plain_text AS BLOB))>=2048",
+          &invalid_text) != KC_OK)
+    return KC_ERR_SQLITE;
+  if (invalid_text) {
+    set_error(db, "cell text violates normalization or size limits");
+    return KC_ERR_INVARIANT;
+  }
+  if (sqlite3_prepare_v2(db->handle,
+                         "SELECT scene_document FROM cells WHERE scene_"
+                         "document IS NOT NULL",
+                         -1, &statement, NULL) != SQLITE_OK)
+    return sqlite_error(db);
+  while ((rc = sqlite3_step(statement)) == SQLITE_ROW) {
+    const void *scene = sqlite3_column_blob(statement, 0);
+    size_t size = (size_t)sqlite3_column_bytes(statement, 0);
+    char scene_error[128];
+    if (!kc_scene_validate(scene, size, NULL, scene_error,
+                           sizeof(scene_error))) {
+      sqlite3_finalize(statement);
+      set_error(db, scene_error);
+      return KC_ERR_CORRUPT;
+    }
+  }
+  sqlite3_finalize(statement);
+  if (rc != SQLITE_DONE)
+    return sqlite_error(db);
+  if (sqlite3_prepare_v2(db->handle,
+                         "SELECT profile_id FROM study_profiles WHERE "
+                         "archived=0",
+                         -1, &statement, NULL) != SQLITE_OK)
+    return sqlite_error(db);
+  while ((rc = sqlite3_step(statement)) == SQLITE_ROW) {
+    KcResult profile_result =
+        kc_db_validate_profile(db, sqlite3_column_int64(statement, 0));
+    if (profile_result != KC_OK) {
+      sqlite3_finalize(statement);
+      return profile_result;
+    }
+  }
+  sqlite3_finalize(statement);
+  if (rc != SQLITE_DONE)
+    return sqlite_error(db);
   return KC_OK;
 }
 
@@ -400,7 +458,8 @@ static KcResult step_insert(KcDb *db, sqlite3_stmt *statement, int64_t *id) {
 
 KcResult kc_db_create_deck(KcDb *db, const char *key, const char *title,
                            int64_t *id) {
-  if (!db || !db->handle || !key || !*key || !title || !*title)
+  if (!db || !db->handle || !key || !*key || strlen(key) >= KC_KEY_CAP ||
+      !title || !*title || strlen(title) >= KC_LABEL_CAP)
     return KC_ERR_ARGUMENT;
   sqlite3_stmt *s = NULL;
   if (sqlite3_prepare_v2(db->handle,
@@ -416,9 +475,26 @@ KcResult kc_db_create_layer(KcDb *db, int64_t deck, const char *key,
                             const char *label, KcLayerCapability capability,
                             int sort, int64_t *id) {
   static const char *names[] = {"text", "ink", "mixed"};
-  if (!db || !key || !*key || !label || !*label || capability < 0 ||
+  if (!db || !key || !*key || strlen(key) >= KC_KEY_CAP || !label ||
+      !*label || strlen(label) >= KC_LABEL_CAP || capability < 0 ||
       capability > KC_LAYER_MIXED)
     return KC_ERR_ARGUMENT;
+  sqlite3_stmt *limit = NULL;
+  if (sqlite3_prepare_v2(db->handle,
+                         "SELECT count(*) FROM layers WHERE deck_id=?1", -1,
+                         &limit, NULL) != SQLITE_OK)
+    return sqlite_error(db);
+  sqlite3_bind_int64(limit, 1, deck);
+  if (sqlite3_step(limit) != SQLITE_ROW) {
+    sqlite3_finalize(limit);
+    return sqlite_error(db);
+  }
+  int layer_count = sqlite3_column_int(limit, 0);
+  sqlite3_finalize(limit);
+  if (layer_count >= 32) {
+    set_error(db, "a deck supports at most 32 layers");
+    return KC_ERR_CONFLICT;
+  }
   sqlite3_stmt *s = NULL;
   if (sqlite3_prepare_v2(
           db->handle,
@@ -437,7 +513,9 @@ KcResult kc_db_create_layer(KcDb *db, int64_t deck, const char *key,
 KcResult kc_db_create_concept(KcDb *db, int64_t deck, const char *key,
                               const char *canonical, const char *kind, int band,
                               int64_t *id) {
-  if (!db || !key || !*key || !kind || !*kind || band < 1)
+  if (!db || !key || !*key || strlen(key) >= KC_KEY_CAP ||
+      (canonical && strlen(canonical) >= KC_LABEL_CAP) || !kind || !*kind ||
+      strlen(kind) >= 32 || band < 1)
     return KC_ERR_ARGUMENT;
   sqlite3_stmt *s = NULL;
   if (sqlite3_prepare_v2(
@@ -481,7 +559,8 @@ KcResult kc_db_set_concept_layout(KcDb *db, int64_t deck, int64_t concept,
 KcResult kc_db_put_cell(KcDb *db, int64_t deck, int64_t concept, int64_t layer,
                         const char *text, const void *scene, size_t scene_size,
                         int scene_version, bool visible, int sort) {
-  if (!db || !db->handle || (scene && scene_version != (int)KC_SCENE_VERSION) ||
+  if (!db || !db->handle || (text && strlen(text) >= KC_TEXT_CAP) ||
+      (scene && scene_version != (int)KC_SCENE_VERSION) ||
       (!scene && scene_size))
     return KC_ERR_ARGUMENT;
   if (scene) {
@@ -491,7 +570,44 @@ KcResult kc_db_put_cell(KcDb *db, int64_t deck, int64_t concept, int64_t layer,
       return KC_ERR_CORRUPT;
     }
   }
+  KcResult transaction = exec_sql(db, "SAVEPOINT put_cell");
+  if (transaction != KC_OK)
+    return transaction;
   sqlite3_stmt *s = NULL;
+  bool semantic_changed = true;
+  if (sqlite3_prepare_v2(db->handle,
+                         "SELECT plain_text,scene_document FROM cells WHERE "
+                         "deck_id=?1 AND concept_id=?2 AND layer_id=?3",
+                         -1, &s, NULL) != SQLITE_OK) {
+    transaction = sqlite_error(db);
+    goto fail;
+  }
+  sqlite3_bind_int64(s, 1, deck);
+  sqlite3_bind_int64(s, 2, concept);
+  sqlite3_bind_int64(s, 3, layer);
+  int existing_rc = sqlite3_step(s);
+  if (existing_rc == SQLITE_ROW) {
+    const void *old_text = sqlite3_column_text(s, 0);
+    size_t old_text_size = (size_t)sqlite3_column_bytes(s, 0);
+    const char *new_text = text && *text ? text : NULL;
+    size_t new_text_size = new_text ? strlen(new_text) : 0;
+    const void *old_scene = sqlite3_column_blob(s, 1);
+    size_t old_scene_size = (size_t)sqlite3_column_bytes(s, 1);
+    bool text_equal = (!old_text && !new_text) ||
+                      (old_text && new_text && old_text_size == new_text_size &&
+                       memcmp(old_text, new_text, old_text_size) == 0);
+    bool scene_equal = (!old_scene && !scene) ||
+                       (old_scene && scene && old_scene_size == scene_size &&
+                        memcmp(old_scene, scene, scene_size) == 0);
+    semantic_changed = !(text_equal && scene_equal);
+  } else if (existing_rc != SQLITE_DONE) {
+    sqlite3_finalize(s);
+    s = NULL;
+    transaction = sqlite_error(db);
+    goto fail;
+  }
+  sqlite3_finalize(s);
+  s = NULL;
   const char *sql =
       "INSERT INTO "
       "cells(deck_id,concept_id,layer_id,plain_text,scene_document,scene_"
@@ -499,9 +615,13 @@ KcResult kc_db_put_cell(KcDb *db, int64_t deck, int64_t concept, int64_t layer,
       "ON CONFLICT(deck_id,concept_id,layer_id) DO UPDATE SET "
       "plain_text=excluded.plain_text,scene_document=excluded.scene_document,"
       "scene_version=excluded.scene_version,visible=excluded.visible,sort_key="
-      "excluded.sort_key,revision=cells.revision+1";
-  if (sqlite3_prepare_v2(db->handle, sql, -1, &s, NULL) != SQLITE_OK)
-    return sqlite_error(db);
+      "excluded.sort_key,revision=cells.revision+CASE WHEN cells.plain_text IS "
+      "NOT excluded.plain_text OR cells.scene_document IS NOT excluded.scene_"
+      "document THEN 1 ELSE 0 END";
+  if (sqlite3_prepare_v2(db->handle, sql, -1, &s, NULL) != SQLITE_OK) {
+    transaction = sqlite_error(db);
+    goto fail;
+  }
   sqlite3_bind_int64(s, 1, deck);
   sqlite3_bind_int64(s, 2, concept);
   sqlite3_bind_int64(s, 3, layer);
@@ -518,12 +638,59 @@ KcResult kc_db_put_cell(KcDb *db, int64_t deck, int64_t concept, int64_t layer,
   }
   sqlite3_bind_int(s, 7, visible ? 1 : 0);
   sqlite3_bind_int(s, 8, sort);
-  return step_insert(db, s, NULL);
+  KcResult result = step_insert(db, s, NULL);
+  s = NULL;
+  if (result != KC_OK)
+    goto fail;
+  if (!semantic_changed)
+    return exec_sql(db, "RELEASE put_cell");
+  if (sqlite3_prepare_v2(db->handle,
+                         "UPDATE concepts SET content_revision=content_"
+                         "revision+1 WHERE deck_id=?1 AND concept_id=?2",
+                         -1, &s, NULL) != SQLITE_OK) {
+    result = sqlite_error(db);
+    goto fail;
+  }
+  sqlite3_bind_int64(s, 1, deck);
+  sqlite3_bind_int64(s, 2, concept);
+  if (sqlite3_step(s) != SQLITE_DONE) {
+    sqlite3_finalize(s);
+    result = sqlite_error(db);
+    goto fail;
+  }
+  sqlite3_finalize(s);
+  s = NULL;
+  const char *invalidate =
+      "DELETE FROM review_states AS state WHERE state.deck_id=?1 AND "
+      "state.concept_id=?2 AND (state.output_layer_id=?3 OR EXISTS(SELECT 1 "
+      "FROM profile_layers input WHERE input.profile_id=state.profile_id AND "
+      "input.role='input' AND input.layer_id=?3))";
+  if (sqlite3_prepare_v2(db->handle, invalidate, -1, &s, NULL) != SQLITE_OK) {
+    result = sqlite_error(db);
+    goto fail;
+  }
+  sqlite3_bind_int64(s, 1, deck);
+  sqlite3_bind_int64(s, 2, concept);
+  sqlite3_bind_int64(s, 3, layer);
+  if (sqlite3_step(s) != SQLITE_DONE) {
+    sqlite3_finalize(s);
+    result = sqlite_error(db);
+    goto fail;
+  }
+  sqlite3_finalize(s);
+  return exec_sql(db, "RELEASE put_cell");
+fail:
+  if (s)
+    sqlite3_finalize(s);
+  exec_sql(db, "ROLLBACK TO put_cell");
+  exec_sql(db, "RELEASE put_cell");
+  return transaction != KC_OK ? transaction : result;
 }
 
 KcResult kc_db_create_profile(KcDb *db, int64_t deck, const char *key,
                               const char *name, int sort, int64_t *id) {
-  if (!db || !key || !*key || !name || !*name)
+  if (!db || !key || !*key || strlen(key) >= KC_KEY_CAP || !name || !*name ||
+      strlen(name) >= KC_LABEL_CAP)
     return KC_ERR_ARGUMENT;
   sqlite3_stmt *s = NULL;
   if (sqlite3_prepare_v2(
@@ -772,6 +939,77 @@ static KcResult next_operation_id(KcDb *db, int64_t *id) {
   return KC_OK;
 }
 
+static KcResult unlock_profile_if_mastered(KcDb *db, int64_t profile) {
+  const char *eligible =
+      " FROM study_profiles p JOIN concepts c ON c.deck_id=p.deck_id AND "
+      "c.status='active' AND c.band=p.unlocked_band JOIN profile_layers outp "
+      "ON outp.profile_id=p.profile_id AND outp.role='output' JOIN cells outc "
+      "ON outc.deck_id=c.deck_id AND outc.concept_id=c.concept_id AND "
+      "outc.layer_id=outp.layer_id WHERE p.profile_id=?1 AND "
+      "(outc.plain_text IS NOT NULL OR outc.scene_document IS NOT NULL) AND "
+      "NOT EXISTS(SELECT 1 FROM profile_layers need WHERE "
+      "need.profile_id=p.profile_id AND need.role='input' AND NOT EXISTS("
+      "SELECT 1 FROM cells have WHERE have.deck_id=c.deck_id AND "
+      "have.concept_id=c.concept_id AND have.layer_id=need.layer_id AND "
+      "(have.plain_text IS NOT NULL OR have.scene_document IS NOT NULL)))";
+  char total_sql[2048];
+  char mastered_sql[2304];
+  snprintf(total_sql, sizeof(total_sql), "SELECT count(*)%s", eligible);
+  snprintf(mastered_sql, sizeof(mastered_sql),
+           "SELECT count(*)%s AND EXISTS(SELECT 1 FROM review_states rs "
+           "WHERE rs.deck_id=c.deck_id AND rs.concept_id=c.concept_id AND "
+           "rs.profile_id=p.profile_id AND rs.output_layer_id=outp.layer_id "
+           "AND rs.reps>=2 AND rs.stability_days>=3.0 AND rs.last_rating>=2)",
+           eligible);
+  int counts[2] = {0, 0};
+  const char *queries[2] = {total_sql, mastered_sql};
+  for (int i = 0; i < 2; ++i) {
+    sqlite3_stmt *statement = NULL;
+    if (sqlite3_prepare_v2(db->handle, queries[i], -1, &statement, NULL) !=
+        SQLITE_OK)
+      return sqlite_error(db);
+    sqlite3_bind_int64(statement, 1, profile);
+    if (sqlite3_step(statement) != SQLITE_ROW) {
+      sqlite3_finalize(statement);
+      return sqlite_error(db);
+    }
+    counts[i] = sqlite3_column_int(statement, 0);
+    sqlite3_finalize(statement);
+  }
+  if (!counts[0] || counts[1] * 100 < counts[0] * 85)
+    return KC_OK;
+  sqlite3_stmt *update = NULL;
+  const char *sql =
+      "UPDATE study_profiles AS p SET unlocked_band=(SELECT min(c.band) FROM "
+      "concepts c WHERE c.deck_id=p.deck_id AND c.status='active' AND "
+      "c.band>p.unlocked_band) WHERE p.profile_id=?1 AND EXISTS(SELECT 1 FROM "
+      "concepts next WHERE next.deck_id=p.deck_id AND next.status='active' "
+      "AND next.band>p.unlocked_band)";
+  if (sqlite3_prepare_v2(db->handle, sql, -1, &update, NULL) != SQLITE_OK)
+    return sqlite_error(db);
+  sqlite3_bind_int64(update, 1, profile);
+  int rc = sqlite3_step(update);
+  sqlite3_finalize(update);
+  return rc == SQLITE_DONE ? KC_OK : sqlite_error(db);
+}
+
+static KcResult get_profile_band(KcDb *db, int64_t profile, int *band) {
+  sqlite3_stmt *statement = NULL;
+  if (sqlite3_prepare_v2(db->handle,
+                         "SELECT unlocked_band FROM study_profiles WHERE "
+                         "profile_id=?1",
+                         -1, &statement, NULL) != SQLITE_OK)
+    return sqlite_error(db);
+  sqlite3_bind_int64(statement, 1, profile);
+  if (sqlite3_step(statement) != SQLITE_ROW) {
+    sqlite3_finalize(statement);
+    return KC_ERR_NOT_FOUND;
+  }
+  *band = sqlite3_column_int(statement, 0);
+  sqlite3_finalize(statement);
+  return KC_OK;
+}
+
 KcResult kc_db_record_review(KcDb *db, int64_t at, int day, int duration,
                              const KcReviewTransition *t, size_t count,
                              int64_t *operation) {
@@ -785,6 +1023,10 @@ KcResult kc_db_record_review(KcDb *db, int64_t at, int day, int duration,
   result = next_operation_id(db, &op);
   if (result != KC_OK)
     goto fail;
+  int before_band = 0;
+  result = get_profile_band(db, t[0].key.profile_id, &before_band);
+  if (result != KC_OK)
+    goto fail;
   const char *event_sql =
       "INSERT INTO "
       "review_events(operation_id,sequence,deck_id,concept_id,profile_id,"
@@ -794,11 +1036,17 @@ KcResult kc_db_record_review(KcDb *db, int64_t at, int day, int duration,
       "before_step,before_buried,before_scheduler_version,before_cell_revision,"
       "after_due,after_last_review,after_stability,after_difficulty,after_reps,"
       "after_lapses,after_rating,after_state,after_step,after_buried,after_"
-      "scheduler_version,after_cell_revision,task_revision) SELECT "
+      "scheduler_version,after_cell_revision,task_revision,before_unlocked_"
+      "band,after_unlocked_band) SELECT "
       "?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?"
       "21,?22,?23,?24,?25,?26,?27,?28,?29,?30,?31,?32,?33,?34,?35,?36,?37,task_"
-      "revision FROM study_profiles WHERE profile_id=?5 AND deck_id=?3";
+      "revision,?38,?39 FROM study_profiles WHERE profile_id=?5 AND deck_id=?3";
   for (size_t i = 0; i < count; i++) {
+    if (t[i].key.profile_id != t[0].key.profile_id ||
+        t[i].key.deck_id != t[0].key.deck_id) {
+      result = KC_ERR_INVARIANT;
+      goto fail;
+    }
     result = put_review_state(db, &t[i].key, &t[i].after);
     if (result != KC_OK)
       goto fail;
@@ -827,12 +1075,37 @@ KcResult kc_db_record_review(KcDb *db, int64_t at, int day, int duration,
       for (int p = 14; p <= 25; p++)
         sqlite3_bind_null(s, p);
     bind_state(s, 26, &t[i].after);
+    sqlite3_bind_int(s, 38, before_band);
+    sqlite3_bind_int(s, 39, before_band);
     int rc = sqlite3_step(s);
     sqlite3_finalize(s);
     if (rc != SQLITE_DONE) {
       result = sqlite_error(db);
       goto fail;
     }
+  }
+  result = unlock_profile_if_mastered(db, t[0].key.profile_id);
+  if (result != KC_OK)
+    goto fail;
+  int after_band = before_band;
+  result = get_profile_band(db, t[0].key.profile_id, &after_band);
+  if (result != KC_OK)
+    goto fail;
+  sqlite3_stmt *band_event = NULL;
+  if (sqlite3_prepare_v2(db->handle,
+                         "UPDATE review_events SET after_unlocked_band=?1 "
+                         "WHERE operation_id=?2",
+                         -1, &band_event, NULL) != SQLITE_OK) {
+    result = sqlite_error(db);
+    goto fail;
+  }
+  sqlite3_bind_int(band_event, 1, after_band);
+  sqlite3_bind_int64(band_event, 2, op);
+  int band_rc = sqlite3_step(band_event);
+  sqlite3_finalize(band_event);
+  if (band_rc != SQLITE_DONE) {
+    result = sqlite_error(db);
+    goto fail;
   }
   result = kc_db_commit(db);
   if (result == KC_OK) {
@@ -864,8 +1137,7 @@ KcResult kc_db_undo_operation(KcDb *db, int64_t original, int64_t at) {
   if (sqlite3_column_int(s, 0) > 0) {
     sqlite3_finalize(s);
     kc_db_rollback(db);
-    set_error(db, "operation already undone");
-    return KC_ERR_CONFLICT;
+    return KC_OK;
   }
   sqlite3_finalize(s);
   s = NULL;
@@ -881,12 +1153,14 @@ KcResult kc_db_undo_operation(KcDb *db, int64_t original, int64_t at) {
       "buried,before_scheduler_version,before_cell_revision,after_due,after_"
       "last_review,after_stability,after_difficulty,after_reps,after_lapses,"
       "after_rating,after_state,after_step,after_buried,after_scheduler_"
-      "version,after_cell_revision,task_revision FROM review_events WHERE "
+      "version,after_cell_revision,task_revision,before_unlocked_band,after_"
+      "unlocked_band FROM review_events WHERE "
       "operation_id=?1 ORDER BY sequence DESC";
   if (sqlite3_prepare_v2(db->handle, query, -1, &s, NULL) != SQLITE_OK)
     goto sql_fail;
   sqlite3_bind_int64(s, 1, original);
   int sequence = 0, rc;
+  int restore_band = -1;
   while ((rc = sqlite3_step(s)) == SQLITE_ROW) {
     int64_t event_id = sqlite3_column_int64(s, 0);
     KcReviewKey key = {sqlite3_column_int64(s, 1), sqlite3_column_int64(s, 2),
@@ -906,6 +1180,8 @@ KcResult kc_db_undo_operation(KcDb *db, int64_t original, int64_t at) {
         sqlite3_column_int(s, 25),    sqlite3_column_int(s, 26),
         sqlite3_column_int(s, 27),    sqlite3_column_int64(s, 28),
         sqlite3_column_int(s, 29),    sqlite3_column_int64(s, 30)};
+    if (restore_band < 0)
+      restore_band = sqlite3_column_int(s, 32);
     if (existed) {
       result = put_review_state(db, &key, &before);
       if (result != KC_OK)
@@ -942,10 +1218,11 @@ KcResult kc_db_undo_operation(KcDb *db, int64_t original, int64_t at) {
         "before_cell_revision,after_due,after_last_review,after_stability,"
         "after_difficulty,after_reps,after_lapses,after_rating,after_state,"
         "after_step,after_buried,after_scheduler_version,after_cell_revision,"
-        "task_revision,reverses_event_id) "
+        "task_revision,before_unlocked_band,after_unlocked_band,reverses_"
+        "event_id) "
         "VALUES(?1,?2,?3,?4,?5,?6,'undo',?7,?8,0,0,0,1,?9,?10,?11,?12,?13,?14,?"
         "15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?25,?26,?27,?28,?29,?30,?31,?"
-        "32,?33,?34)";
+        "32,?33,?34,?35,?36)";
     if (sqlite3_prepare_v2(db->handle, insert, -1, &e, NULL) != SQLITE_OK) {
       result = sqlite_error(db);
       goto loop_fail;
@@ -961,7 +1238,9 @@ KcResult kc_db_undo_operation(KcDb *db, int64_t original, int64_t at) {
     bind_state(e, 9, &after);
     bind_state(e, 21, &before);
     sqlite3_bind_int(e, 33, sqlite3_column_int(s, 31));
-    sqlite3_bind_int64(e, 34, event_id);
+    sqlite3_bind_int(e, 34, sqlite3_column_int(s, 33));
+    sqlite3_bind_int(e, 35, sqlite3_column_int(s, 32));
+    sqlite3_bind_int64(e, 36, event_id);
     int erc = sqlite3_step(e);
     sqlite3_finalize(e);
     if (erc != SQLITE_DONE) {
@@ -979,6 +1258,23 @@ KcResult kc_db_undo_operation(KcDb *db, int64_t original, int64_t at) {
     kc_db_rollback(db);
     set_error(db, "operation not found");
     return KC_ERR_NOT_FOUND;
+  }
+  sqlite3_stmt *restore = NULL;
+  if (sqlite3_prepare_v2(db->handle,
+                         "UPDATE study_profiles SET unlocked_band=?1 WHERE "
+                         "profile_id=(SELECT profile_id FROM review_events "
+                         "WHERE operation_id=?2 LIMIT 1)",
+                         -1, &restore, NULL) != SQLITE_OK) {
+    result = sqlite_error(db);
+    goto fail;
+  }
+  sqlite3_bind_int(restore, 1, restore_band);
+  sqlite3_bind_int64(restore, 2, original);
+  int restore_rc = sqlite3_step(restore);
+  sqlite3_finalize(restore);
+  if (restore_rc != SQLITE_DONE) {
+    result = sqlite_error(db);
+    goto fail;
   }
   result = kc_db_commit(db);
   if (result == KC_OK)
@@ -1012,7 +1308,7 @@ KcResult kc_db_list_decks(KcDb *db, int offset, KcDeckRow *rows,
   if (sqlite3_prepare_v2(
           db->handle,
           "SELECT deck_id,deck_key,title FROM decks WHERE status='active' "
-          "ORDER BY title,deck_id LIMIT ?1 OFFSET ?2",
+          "ORDER BY deck_id LIMIT ?1 OFFSET ?2",
           -1, &s, NULL) != SQLITE_OK)
     return sqlite_error(db);
   sqlite3_bind_int64(s, 1, (sqlite3_int64)capacity);
@@ -1083,9 +1379,10 @@ KcResult kc_db_list_layers(KcDb *db, int64_t deck, KcLayerRow *rows,
   return KC_OK;
 }
 
-KcResult kc_db_list_profiles(KcDb *db, int64_t deck, KcProfileRow *rows,
-                             size_t capacity, size_t *count) {
-  if (!db || !rows || !count || capacity == 0)
+KcResult kc_db_list_profiles(KcDb *db, int64_t deck, int offset,
+                             KcProfileRow *rows, size_t capacity,
+                             size_t *count) {
+  if (!db || !rows || !count || capacity == 0 || offset < 0)
     return KC_ERR_ARGUMENT;
   *count = 0;
   sqlite3_stmt *s = NULL;
@@ -1094,11 +1391,13 @@ KcResult kc_db_list_profiles(KcDb *db, int64_t deck, KcProfileRow *rows,
           "SELECT "
           "profile_id,profile_key,name,desired_retention,new_output_quota,"
           "unlocked_band,task_revision FROM study_profiles WHERE deck_id=?1 "
-          "AND enabled=1 AND archived=0 ORDER BY sort_key,profile_id LIMIT ?2",
+          "AND enabled=1 AND archived=0 ORDER BY sort_key,profile_id LIMIT ?2 "
+          "OFFSET ?3",
           -1, &s, NULL) != SQLITE_OK)
     return sqlite_error(db);
   sqlite3_bind_int64(s, 1, deck);
   sqlite3_bind_int64(s, 2, (sqlite3_int64)capacity);
+  sqlite3_bind_int(s, 3, offset);
   int rc;
   while ((rc = sqlite3_step(s)) == SQLITE_ROW) {
     if (*count >= capacity) {
@@ -1121,6 +1420,43 @@ KcResult kc_db_list_profiles(KcDb *db, int64_t deck, KcProfileRow *rows,
     return sqlite_error(db);
   }
   sqlite3_finalize(s);
+  return KC_OK;
+}
+
+KcResult kc_db_list_concepts(KcDb *db, int64_t deck, int offset,
+                             KcConceptRow *rows, size_t capacity,
+                             size_t *count) {
+  if (!db || !db->handle || deck <= 0 || offset < 0 || !rows || !capacity ||
+      !count)
+    return KC_ERR_ARGUMENT;
+  *count = 0;
+  sqlite3_stmt *statement = NULL;
+  if (sqlite3_prepare_v2(
+          db->handle,
+          "SELECT concept_id,concept_key,canonical_key,band,layout_mode FROM "
+          "concepts WHERE deck_id=?1 AND status='active' "
+          "ORDER BY band,concept_id LIMIT ?2 OFFSET ?3",
+          -1, &statement, NULL) != SQLITE_OK)
+    return sqlite_error(db);
+  sqlite3_bind_int64(statement, 1, deck);
+  sqlite3_bind_int64(statement, 2, (sqlite3_int64)capacity);
+  sqlite3_bind_int(statement, 3, offset);
+  int rc;
+  while ((rc = sqlite3_step(statement)) == SQLITE_ROW) {
+    KcConceptRow *row = &rows[(*count)++];
+    memset(row, 0, sizeof(*row));
+    row->concept_id = sqlite3_column_int64(statement, 0);
+    copy_column(statement, 1, row->concept_key, sizeof(row->concept_key));
+    copy_column(statement, 2, row->canonical_key, sizeof(row->canonical_key));
+    row->band = sqlite3_column_int(statement, 3);
+    row->stacked =
+        !strcmp((const char *)sqlite3_column_text(statement, 4), "stack");
+  }
+  if (rc != SQLITE_DONE) {
+    sqlite3_finalize(statement);
+    return sqlite_error(db);
+  }
+  sqlite3_finalize(statement);
   return KC_OK;
 }
 
@@ -1166,6 +1502,51 @@ KcResult kc_db_list_profile_layers(KcDb *db, int64_t profile, const char *role,
   return KC_OK;
 }
 
+KcResult kc_db_list_due_outputs(KcDb *db, int64_t profile, int64_t concept,
+                                int64_t now, bool include_new,
+                                KcLayerRow *rows, size_t capacity,
+                                size_t *count) {
+  if (!db || !db->handle || profile <= 0 || concept <= 0 || !rows ||
+      !capacity || !count)
+    return KC_ERR_ARGUMENT;
+  *count = 0;
+  sqlite3_stmt *s = NULL;
+  const char *sql =
+      "SELECT l.layer_id,l.layer_key,l.label,l.capability,l.sort_key FROM "
+      "profile_layers pl JOIN layers l ON l.deck_id=pl.deck_id AND "
+      "l.layer_id=pl.layer_id JOIN cells c ON c.deck_id=pl.deck_id AND "
+      "c.concept_id=?2 AND c.layer_id=pl.layer_id LEFT JOIN review_states rs "
+      "ON rs.deck_id=pl.deck_id AND rs.concept_id=c.concept_id AND "
+      "rs.profile_id=pl.profile_id AND rs.output_layer_id=pl.layer_id WHERE "
+      "pl.profile_id=?1 AND pl.role='output' AND (c.plain_text IS NOT NULL OR "
+      "c.scene_document IS NOT NULL) AND ((rs.due_at_ms<=?3 AND "
+      "rs.buried_until_ms<=?3) OR (?4=1 AND rs.concept_id IS NULL)) ORDER BY "
+      "pl.sort_key,pl.layer_id LIMIT ?5";
+  if (sqlite3_prepare_v2(db->handle, sql, -1, &s, NULL) != SQLITE_OK)
+    return sqlite_error(db);
+  sqlite3_bind_int64(s, 1, profile);
+  sqlite3_bind_int64(s, 2, concept);
+  sqlite3_bind_int64(s, 3, now);
+  sqlite3_bind_int(s, 4, include_new ? 1 : 0);
+  sqlite3_bind_int64(s, 5, (sqlite3_int64)capacity);
+  int rc;
+  while ((rc = sqlite3_step(s)) == SQLITE_ROW) {
+    KcLayerRow *row = &rows[(*count)++];
+    memset(row, 0, sizeof(*row));
+    row->layer_id = sqlite3_column_int64(s, 0);
+    copy_column(s, 1, row->layer_key, sizeof(row->layer_key));
+    copy_column(s, 2, row->label, sizeof(row->label));
+    row->capability = capability_value(sqlite3_column_text(s, 3));
+    row->sort_key = sqlite3_column_int(s, 4);
+  }
+  if (rc != SQLITE_DONE) {
+    sqlite3_finalize(s);
+    return sqlite_error(db);
+  }
+  sqlite3_finalize(s);
+  return KC_OK;
+}
+
 KcResult kc_db_review_queue(KcDb *db, int64_t profile, int64_t now,
                             bool include_new, int limit, KcConceptRow *rows,
                             size_t capacity, size_t *count) {
@@ -1186,10 +1567,13 @@ KcResult kc_db_review_queue(KcDb *db, int64_t profile, int64_t now,
       "LEFT JOIN review_states rs ON rs.deck_id=c.deck_id AND "
       "rs.concept_id=c.concept_id AND rs.profile_id=p.profile_id AND "
       "rs.output_layer_id=outp.layer_id "
-      "WHERE p.profile_id=?1 AND NOT EXISTS(SELECT 1 FROM profile_layers need "
-      "WHERE need.profile_id=p.profile_id AND NOT EXISTS(SELECT 1 FROM cells "
+      "WHERE p.profile_id=?1 AND (outc.plain_text IS NOT NULL OR "
+      "outc.scene_document IS NOT NULL) AND NOT EXISTS(SELECT 1 FROM "
+      "profile_layers need WHERE need.profile_id=p.profile_id AND "
+      "need.role='input' AND NOT EXISTS(SELECT 1 FROM cells "
       "have WHERE have.deck_id=c.deck_id AND have.concept_id=c.concept_id AND "
-      "have.layer_id=need.layer_id)) "
+      "have.layer_id=need.layer_id AND (have.plain_text IS NOT NULL OR "
+      "have.scene_document IS NOT NULL))) "
       "AND ((rs.due_at_ms<=?2 AND rs.buried_until_ms<=?2) OR (?3=1 AND "
       "rs.concept_id IS NULL)) "
       "GROUP BY c.concept_id ORDER BY "
@@ -1233,7 +1617,7 @@ KcResult kc_db_get_cells(KcDb *db, int64_t concept, KcCellRow *rows,
   if (sqlite3_prepare_v2(
           db->handle,
           "SELECT l.layer_id,l.layer_key,l.label,c.plain_text,c.scene_document "
-          "IS NOT NULL,c.visible,c.sort_key,c.revision FROM cells c JOIN "
+          "IS NOT NULL,c.visible,c.sort_key,c.revision,l.capability FROM cells c JOIN "
           "layers l ON l.deck_id=c.deck_id AND l.layer_id=c.layer_id WHERE "
           "c.concept_id=?1 ORDER BY c.sort_key,l.layer_id LIMIT ?2",
           -1, &s, NULL) != SQLITE_OK)
@@ -1259,6 +1643,7 @@ KcResult kc_db_get_cells(KcDb *db, int64_t concept, KcCellRow *rows,
     row->visible = sqlite3_column_int(s, 5) != 0;
     row->sort_key = sqlite3_column_int(s, 6);
     row->revision = sqlite3_column_int64(s, 7);
+    row->capability = capability_value(sqlite3_column_text(s, 8));
   }
   if (rc != SQLITE_DONE) {
     sqlite3_finalize(s);

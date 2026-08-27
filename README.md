@@ -11,7 +11,7 @@ The project is alpha software. Storage may be wiped until the first beta.
 
 `kobicards.db` is the only persistent source of truth. Its nine tables own app
 preferences, decks, layers, concepts, cells, study profiles, profile layers,
-review states and append-only review events. Text, positioned elements and ink
+review states and append-only review events. Text and versioned ink scenes
 belong to the same cell and commit atomically. Missing review state means New.
 
 The product is split into reusable core/UI code and platform adapters:
@@ -44,6 +44,28 @@ node uitest/web/smoke.test.mjs
 Cross-compilation and packaging are intentionally allowed only after the host
 gates pass. Hardware remains mandatory for digitizer latency, palm rejection,
 Kaleido colour, HWTCON waveforms, suspend, USB and power-loss recovery.
+
+The Kobo artifact uses the KOReader `2025.05` cross-toolchain, mounted
+read-only at `/toolchain`:
+
+```powershell
+podman run --rm -v "C:\path\to\Projects:/workspace" `
+  -v "C:\path\to\arm-kobo-linux-gnueabihf:/toolchain:ro" `
+  docker.io/library/ubuntu:24.04 `
+  sh /workspace/kobicards/tools/build-kobo.sh /workspace
+tools\package-kobo.ps1
+```
+
+Install the generated `.adds/kobicards` directory and add this NickelMenu item:
+
+```text
+menu_item:main:Kobicards:cmd_spawn:quiet:/bin/sh /mnt/onboard/.adds/kobicards/launch.sh
+```
+
+The launcher owns the Nickel handoff, single-instance lock, heartbeat watchdog
+and recovery. Runtime and launcher logs rotate under `.adds/kobicards/logs`,
+fall back to `/tmp` when onboard storage is unavailable, and never contain card
+content.
 
 ## Licensing
 

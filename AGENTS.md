@@ -16,8 +16,8 @@ Read `README.md`, then run the host build and tests before changing code.
   `(concept, profile, output layer)`. No masks or positional slots in storage.
 - `cells` owns implementation, text, scene, visibility, order and revision.
   An existing empty cell is valid and editable; a missing cell is absent.
-- A rating, sibling burial, band change and their events commit together.
-  Undo is append-only and idempotent.
+- A rating, band change and their events commit together. Undo is append-only
+  and idempotent.
 - Platform code only translates devices to canonical events and presents
   refresh requests. Domain, geometry, hit-testing and rendering are shared.
 - Never perform SQLite I/O during pointer movement. Persist after pen-up or a

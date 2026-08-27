@@ -5,6 +5,7 @@
 #include <SDL3/SDL_main.h>
 
 #include <stdio.h>
+#include <time.h>
 #include <string.h>
 #include <time.h>
 
@@ -171,7 +172,7 @@ int main(int argc, char **argv) {
     }
     const KcControl *control = kc_ui_hit_test(&frame, x, y);
     if (control) {
-      int64_t now = (int64_t)SDL_GetTicks();
+      int64_t now = (int64_t)time(NULL) * 1000;
       KcResult result = kc_ui_activate(&app, control, now, study_day());
       if (result != KC_OK)
         fprintf(stderr, "action %s failed: %s\n", control->id,

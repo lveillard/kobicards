@@ -114,6 +114,7 @@ typedef struct {
   bool visible;
   int sort_key;
   int64_t revision;
+  KcLayerCapability capability;
 } KcCellRow;
 
 KcResult kc_db_open(KcDb *db, const char *path, bool create);
@@ -165,11 +166,19 @@ KcResult kc_db_list_decks(KcDb *db, int offset, KcDeckRow *rows,
                           size_t capacity, size_t *count);
 KcResult kc_db_list_layers(KcDb *db, int64_t deck_id, KcLayerRow *rows,
                            size_t capacity, size_t *count);
-KcResult kc_db_list_profiles(KcDb *db, int64_t deck_id, KcProfileRow *rows,
-                             size_t capacity, size_t *count);
+KcResult kc_db_list_profiles(KcDb *db, int64_t deck_id, int offset,
+                             KcProfileRow *rows, size_t capacity,
+                             size_t *count);
+KcResult kc_db_list_concepts(KcDb *db, int64_t deck_id, int offset,
+                             KcConceptRow *rows, size_t capacity,
+                             size_t *count);
 KcResult kc_db_list_profile_layers(KcDb *db, int64_t profile_id,
                                    const char *role, KcLayerRow *rows,
                                    size_t capacity, size_t *count);
+KcResult kc_db_list_due_outputs(KcDb *db, int64_t profile_id,
+                                int64_t concept_id, int64_t now_ms,
+                                bool include_new, KcLayerRow *rows,
+                                size_t capacity, size_t *count);
 KcResult kc_db_review_queue(KcDb *db, int64_t profile_id, int64_t now_ms,
                             bool include_new, int limit, KcConceptRow *rows,
                             size_t capacity, size_t *count);
