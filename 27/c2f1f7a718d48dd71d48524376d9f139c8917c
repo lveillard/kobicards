@@ -1,0 +1,49 @@
+app/include/kc_keyboard.h
+  s_4ec43eade76680::t_a2e22ea24c725a 1-36
+CMakeLists.txt
+  s_4ec43eade76680::t_5f6877b7a0b52c 47-53
+  s_4ec43eade76680::t_72d161fe716afb 63,72,102,122,138
+tools/build-kobo.sh
+  s_4ec43eade76680::t_72d161fe716afb 30-31
+app/include/kc_ui.h
+  s_4ec43eade76680::t_72d161fe716afb 41
+app/include/kc_app.h
+  s_4ec43eade76680::t_72d161fe716afb 172,243
+app/tests/kc_app_test.c
+  s_4ec43eade76680::t_0bb2e562cda5af 2,84-90
+app/tests/kc_keyboard_test.c
+  s_4ec43eade76680::t_5f6877b7a0b52c 1-45
+app/src/kc_keyboard.c
+  s_4ec43eade76680::t_71d97b91cd596e 23,35,52,61,70,79,88,97
+  s_4ec43eade76680::t_895e7bd69e718c 116-118
+  s_4ec43eade76680::t_a2e22ea24c725a 1-22,24-34,36-51,53-60,62-69,71-78,80-87,89-96,98-115,119-144
+app/src/kc_app.c
+  s_4ec43eade76680::t_72d161fe716afb 2,1098,1101-1102,1106-1113
+  s_4ec43eade76680::t_8125e9260b6024 1114-1115
+app/src/kc_ui.c
+  s_4ec43eade76680::t_7f182f7e629849 6,1035-1038,1041-1043,1054-1055,1057-1066,1068-1071,1073,1075,1083,1085-1087,1090-1093,1097
+  s_4ec43eade76680::t_6d44e7f68e96af 1067
+  s_4ec43eade76680::t_14d0451d752ab7 1936,2182-2183
+  s_4ec43eade76680::t_72602ebc69887e 2184
+simulator/tests/kc_ui_test.c
+  s_4ec43eade76680::t_aa28d6789af26c 196,198,202-219
+tools/render_preview.c
+  s_4ec43eade76680::t_a72c84e3f07167 64-65,148-159
+  s_4ec43eade76680::t_b2b6be268e4edf 160
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.6.16",
+  "base_commit_sha": "27c2f1f7a718d48dd71d48524376d9f139c8917c",
+  "prompts": {},
+  "sessions": {
+    "s_4ec43eade76680": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a03af1-d9dc-7a83-8ebf-97a91d26a696",
+        "model": "gpt-5.6-sol"
+      },
+      "human_author": "Loic Veillard <l.veillard@gmail.com>"
+    }
+  }
+}
