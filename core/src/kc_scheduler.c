@@ -38,12 +38,18 @@ KcReviewState kc_schedule_output(const KcReviewState *before, bool exists,
   }
 
   double base = exists && next.stability_days > 0.0 ? next.stability_days : 1.0;
-  if (rating == KC_RATING_EFFORT) {
-    next.stability_days = exists ? clamp_double(base * 1.7, 1.0, 36500.0) : 1.0;
-    next.difficulty = clamp_double(next.difficulty + 0.15, 1.0, 10.0);
+  if (rating == KC_RATING_HARD) {
+    next.stability_days =
+        exists ? clamp_double(base * 1.2, 1.0, 36500.0) : 1.0;
+    next.difficulty = clamp_double(next.difficulty + 0.30, 1.0, 10.0);
+  } else if (rating == KC_RATING_GOOD) {
+    next.stability_days =
+        exists ? clamp_double(base * 2.0, 2.0, 36500.0) : 3.0;
+    next.difficulty = clamp_double(next.difficulty - 0.10, 1.0, 10.0);
   } else {
-    next.stability_days = exists ? clamp_double(base * 2.5, 2.0, 36500.0) : 7.0;
-    next.difficulty = clamp_double(next.difficulty - 0.35, 1.0, 10.0);
+    next.stability_days =
+        exists ? clamp_double(base * 3.0, 3.0, 36500.0) : 7.0;
+    next.difficulty = clamp_double(next.difficulty - 0.50, 1.0, 10.0);
   }
   next.scheduler_state = 1;
   next.learning_step = 0;

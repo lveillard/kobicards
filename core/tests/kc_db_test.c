@@ -1,4 +1,5 @@
 #include "kc_db.h"
+#include "kc_scheduler.h"
 #include "sqlite3.h"
 
 #include <stdio.h>
@@ -39,6 +40,17 @@ static KcResult put_text(KcDb *db, int64_t deck, int64_t concept,
 }
 
 int main(void) {
+  KcReviewState hard =
+      kc_schedule_output(NULL, false, KC_RATING_HARD, 1000, 1);
+  KcReviewState good =
+      kc_schedule_output(NULL, false, KC_RATING_GOOD, 1000, 1);
+  KcReviewState easy =
+      kc_schedule_output(NULL, false, KC_RATING_EASY, 1000, 1);
+  CHECK(hard.stability_days == 1.0 && good.stability_days == 3.0 &&
+        easy.stability_days == 7.0);
+  CHECK(hard.last_rating == 2 && good.last_rating == 3 &&
+        easy.last_rating == 4);
+
   KcDb db;
   CHECK(kc_db_open(&db, ":memory:", true) == KC_OK);
   CHECK(kc_db_create_schema(&db) == KC_OK);
@@ -48,17 +60,7 @@ int main(void) {
                "SELECT count(*) FROM sqlite_schema WHERE type='table' AND name "
                "NOT LIKE 'sqlite_%'",
                &value) == 0);
-  CHECK(value == 9);
-  KcInkPreferences preferences;
-  CHECK(kc_db_get_ink_preferences(&db, &preferences) == KC_OK);
-  CHECK(preferences.brush_size == 5 && preferences.tool == 0);
-  preferences = (KcInkPreferences){2, 3, 6, 1, 17};
-  CHECK(kc_db_set_ink_preferences(&db, &preferences, 1234) == KC_OK);
-  memset(&preferences, 0, sizeof(preferences));
-  CHECK(kc_db_get_ink_preferences(&db, &preferences) == KC_OK);
-  CHECK(preferences.tool == 2 && preferences.style == 3 &&
-        preferences.color == 6 && preferences.pressure_mode == 1 &&
-        preferences.brush_size == 17);
+  CHECK(value == 8);
 
   int64_t deck = 0, front = 0, answer = 0, concept = 0, next_concept = 0,
           profile = 0;
@@ -101,6 +103,7 @@ int main(void) {
         count == 2 && layer_rows[0].default_editor_mode == KC_EDITOR_MIXED);
   CHECK(kc_db_list_concepts(&db, deck, 0, queue, 4, &count) == KC_OK &&
         count == 2 && queue[0].concept_id == concept);
+  CHECK(kc_db_count_concepts(&db, deck, NULL, &value) == KC_OK && value == 2);
   CHECK(kc_db_study_queue(&db, profile, 1000000, true, KC_QUEUE_SCHEDULED, 4,
                           queue, 4, &count) ==
             KC_OK &&
@@ -109,6 +112,8 @@ int main(void) {
   CHECK(kc_db_search_concepts(&db, deck, "persona", 0, queue, 4, &count) ==
             KC_OK &&
         count == 1 && queue[0].concept_id == concept);
+  CHECK(kc_db_count_concepts(&db, deck, "persona", &value) == KC_OK &&
+        value == 1);
   CHECK(kc_db_search_concepts(&db, deck, "人", 0, queue, 4, &count) == KC_OK &&
         count == 1 && queue[0].concept_id == concept);
   CHECK(kc_db_study_queue(&db, profile, 1000000, true, KC_QUEUE_SCHEDULED, 4,
@@ -127,11 +132,12 @@ int main(void) {
       .reps = 2,
       .last_rating = 2,
       .scheduler_state = 1,
-      .scheduler_version = 4,
+      .scheduler_version = 5,
       .cell_revision = 1,
   };
   transition.event_kind = "rating";
-  transition.rating = 2;
+  transition.rating = KC_RATING_EASY;
+  transition.confidence = 3;
   transition.introduced = true;
   int64_t operation = 0;
   CHECK(kc_db_record_review(&db, 1000000, 20260827, 1200, &transition, 1,
@@ -151,6 +157,9 @@ int main(void) {
         value == 1);
   CHECK(scalar(db.handle, "SELECT count(*) FROM review_events", &value) == 0 &&
         value == 1);
+  CHECK(scalar(db.handle, "SELECT confidence FROM review_events", &value) ==
+            0 &&
+        value == 3);
   CHECK(put_text(&db, deck, concept, answer, "persona", 200) == KC_OK);
   CHECK(scalar(db.handle, "SELECT count(*) FROM review_states", &value) == 0 &&
         value == 1);

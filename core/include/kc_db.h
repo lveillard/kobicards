@@ -62,16 +62,9 @@ typedef struct {
   KcReviewState after;
   const char *event_kind;
   int rating;
+  int confidence;
   bool introduced;
 } KcReviewTransition;
-
-typedef struct {
-  int tool;
-  int style;
-  int color;
-  int pressure_mode;
-  int brush_size;
-} KcInkPreferences;
 
 #define KC_KEY_CAP 64
 #define KC_LABEL_CAP 160
@@ -142,10 +135,6 @@ const char *kc_db_error(const KcDb *db);
 KcResult kc_db_create_schema(KcDb *db);
 KcResult kc_db_check(KcDb *db, bool full);
 KcResult kc_db_optimize(KcDb *db);
-KcResult kc_db_get_ink_preferences(KcDb *db, KcInkPreferences *preferences);
-KcResult kc_db_set_ink_preferences(KcDb *db,
-                                   const KcInkPreferences *preferences,
-                                   int64_t updated_at_ms);
 KcResult kc_db_begin(KcDb *db);
 KcResult kc_db_commit(KcDb *db);
 void kc_db_rollback(KcDb *db);
@@ -199,6 +188,8 @@ KcResult kc_db_list_concepts(KcDb *db, int64_t deck_id, int offset,
 KcResult kc_db_search_concepts(KcDb *db, int64_t deck_id, const char *query,
                                int offset, KcConceptRow *rows,
                                size_t capacity, size_t *count);
+KcResult kc_db_count_concepts(KcDb *db, int64_t deck_id, const char *query,
+                              int *count);
 KcResult kc_db_list_profile_layers(KcDb *db, int64_t profile_id,
                                    const char *role, KcLayerRow *rows,
                                    size_t capacity, size_t *count);

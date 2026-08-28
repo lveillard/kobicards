@@ -60,7 +60,8 @@ int main(int argc, char **argv) {
   }
   if (!strcmp(argv[4], "profiles") || !strcmp(argv[4], "setup") ||
       !strcmp(argv[4], "question") ||
-      !strcmp(argv[4], "answer")) {
+      !strcmp(argv[4], "question-answered") || !strcmp(argv[4], "answer") ||
+      !strcmp(argv[4], "session-exit")) {
     if (kc_app_open_study(&app) != KC_OK)
       return 1;
     if (!app.profile_count ||
@@ -116,7 +117,9 @@ int main(int argc, char **argv) {
         return 1;
     }
   }
-  if (!strcmp(argv[4], "question") || !strcmp(argv[4], "answer")) {
+  if (!strcmp(argv[4], "question") ||
+      !strcmp(argv[4], "question-answered") ||
+      !strcmp(argv[4], "answer") || !strcmp(argv[4], "session-exit")) {
     KcResult result = kc_app_start_review(&app, 2000000000000LL, 20, true);
     if (result != KC_OK) {
       fprintf(stderr, "start review: %d %s\n", result, kc_db_error(&db));
@@ -128,6 +131,18 @@ int main(int argc, char **argv) {
     }
     if (!strcmp(argv[4], "answer"))
       kc_app_reveal(&app);
+    if (!strcmp(argv[4], "question-answered")) {
+      KcRect dirty;
+      KcPointerEvent down = {KC_POINTER_DOWN, KC_POINTER_PEN, 220, 850,
+                             30000, 2000000000010LL};
+      KcPointerEvent up = {KC_POINTER_UP, KC_POINTER_PEN, 520, 970,
+                           30000, 2000000000020LL};
+      if (!kc_app_handle_attempt_pointer(&app, &down, &dirty) ||
+          !kc_app_handle_attempt_pointer(&app, &up, &dirty))
+        return 1;
+    }
+    if (!strcmp(argv[4], "session-exit"))
+      kc_app_request_confirmation(&app, KC_CONFIRM_EXIT_SESSION);
   }
   uint32_t *pixels = calloc((size_t)KC_SCREEN_WIDTH * KC_SCREEN_HEIGHT, 4);
   if (!pixels || !kc_ui_render(&app, pixels, KC_SCREEN_WIDTH, &fonts, &frame))

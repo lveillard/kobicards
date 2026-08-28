@@ -9,9 +9,9 @@ The project is alpha software. Storage may be wiped until the first beta.
 
 ## Architecture
 
-`kobicards.db` is the only persistent source of truth. Its nine tables own app
-preferences, decks, layers, concepts, cells, study profiles, profile layers,
-review states and append-only review events. Text and versioned ink scenes
+`kobicards.db` is the only persistent source of truth. Its eight tables own
+decks, layers, concepts, cells, study profiles, profile layers, review states
+and append-only review events. Text and versioned ink scenes
 belong to the same cell and commit atomically. Layers provide authoring
 defaults; each card cell independently chooses text, stylus or mixed editing.
 Missing review state means New.

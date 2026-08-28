@@ -7,7 +7,7 @@
 #include <string.h>
 
 #define KC_APPLICATION_ID 0x4b434152 /* KCAR */
-#define KC_SCHEMA_VERSION 1
+#define KC_SCHEMA_VERSION 2
 
 static void set_error(KcDb *db, const char *message) {
   if (!db)
@@ -113,19 +113,6 @@ KcResult kc_db_create_schema(KcDb *db) {
   }
   static const char schema[] =
       "BEGIN IMMEDIATE;"
-      "CREATE TABLE IF NOT EXISTS app_state("
-      " singleton INTEGER PRIMARY KEY CHECK(singleton=1),"
-      " brush INTEGER NOT NULL DEFAULT 0 CHECK(brush "
-      "BETWEEN 0 AND 7),"
-      " brush_style INTEGER NOT NULL DEFAULT 0 CHECK(brush_style BETWEEN 0 AND "
-      "7),"
-      " color INTEGER NOT NULL DEFAULT 0 CHECK(color BETWEEN 0 AND 15),"
-      " pressure_mode INTEGER NOT NULL DEFAULT 0 CHECK(pressure_mode BETWEEN 0 "
-      "AND 2),"
-      " brush_size INTEGER NOT NULL DEFAULT 5 CHECK(brush_size BETWEEN 1 AND "
-      "96),"
-      " updated_at_ms INTEGER NOT NULL DEFAULT 0"
-      ") STRICT;"
       "CREATE TABLE IF NOT EXISTS decks("
       " deck_id INTEGER PRIMARY KEY, deck_key TEXT NOT NULL UNIQUE, title TEXT "
       "NOT NULL,"
@@ -210,7 +197,7 @@ KcResult kc_db_create_schema(KcDb *db) {
       " difficulty REAL NOT NULL DEFAULT 5 CHECK(difficulty BETWEEN 1 AND 10), "
       "reps INTEGER NOT NULL DEFAULT 0 CHECK(reps>=0),"
       " lapses INTEGER NOT NULL DEFAULT 0 CHECK(lapses>=0), last_rating "
-      "INTEGER NOT NULL DEFAULT 0 CHECK(last_rating BETWEEN 0 AND 3),"
+      "INTEGER NOT NULL DEFAULT 0 CHECK(last_rating BETWEEN 0 AND 4),"
       " scheduler_state INTEGER NOT NULL DEFAULT 0 CHECK(scheduler_state "
       "BETWEEN 0 AND 3), learning_step INTEGER NOT NULL DEFAULT 0 "
       "CHECK(learning_step>=0),"
@@ -233,7 +220,8 @@ KcResult kc_db_create_schema(KcDb *db) {
       " event_kind TEXT NOT NULL CHECK(event_kind IN "
       "('rating','bury','undo')), occurred_at_ms INTEGER NOT NULL, study_day "
       "INTEGER NOT NULL,"
-      " rating INTEGER NOT NULL DEFAULT 0 CHECK(rating BETWEEN 0 AND 3), "
+      " rating INTEGER NOT NULL DEFAULT 0 CHECK(rating BETWEEN 0 AND 4), "
+      "confidence INTEGER NOT NULL DEFAULT -1 CHECK(confidence BETWEEN -1 AND 3), "
       "duration_ms INTEGER NOT NULL DEFAULT 0 CHECK(duration_ms>=0),"
       " introduced INTEGER NOT NULL DEFAULT 0 CHECK(introduced IN (0,1)), "
       "before_exists INTEGER NOT NULL CHECK(before_exists IN (0,1)),"
@@ -273,12 +261,11 @@ KcResult kc_db_create_schema(KcDb *db) {
       "review_states(profile_id,due_at_ms,concept_id,output_layer_id);"
       "CREATE INDEX IF NOT EXISTS idx_events_key_time ON "
       "review_events(profile_id,concept_id,output_layer_id,occurred_at_ms);"
-      "INSERT OR IGNORE INTO app_state(singleton) VALUES(1);"
       "PRAGMA application_id="
       "1262698834"
       ";"
       "PRAGMA user_version="
-      "1"
+      "2"
       ";"
       "COMMIT;";
   KcResult result = exec_sql(db, schema);
@@ -400,60 +387,6 @@ KcResult kc_db_optimize(KcDb *db) {
   if (!db || !db->handle)
     return KC_ERR_ARGUMENT;
   return exec_sql(db, "PRAGMA optimize");
-}
-
-KcResult kc_db_get_ink_preferences(KcDb *db, KcInkPreferences *preferences) {
-  if (!db || !db->handle || !preferences)
-    return KC_ERR_ARGUMENT;
-  sqlite3_stmt *statement = NULL;
-  if (sqlite3_prepare_v2(
-          db->handle,
-          "SELECT brush,brush_style,color,pressure_mode,brush_size "
-          "FROM app_state WHERE singleton=1",
-          -1, &statement, NULL) != SQLITE_OK)
-    return sqlite_error(db);
-  int rc = sqlite3_step(statement);
-  if (rc != SQLITE_ROW) {
-    sqlite3_finalize(statement);
-    return rc == SQLITE_DONE ? KC_ERR_NOT_FOUND : sqlite_error(db);
-  }
-  preferences->tool = sqlite3_column_int(statement, 0);
-  preferences->style = sqlite3_column_int(statement, 1);
-  preferences->color = sqlite3_column_int(statement, 2);
-  preferences->pressure_mode = sqlite3_column_int(statement, 3);
-  preferences->brush_size = sqlite3_column_int(statement, 4);
-  sqlite3_finalize(statement);
-  return KC_OK;
-}
-
-KcResult kc_db_set_ink_preferences(KcDb *db,
-                                   const KcInkPreferences *preferences,
-                                   int64_t updated_at_ms) {
-  if (!db || !db->handle || !preferences || preferences->tool < 0 ||
-      preferences->tool > 7 || preferences->style < 0 ||
-      preferences->style > 4 || preferences->color < 0 ||
-      preferences->color > 15 || preferences->pressure_mode < 0 ||
-      preferences->pressure_mode > 2 || preferences->brush_size < 1 ||
-      preferences->brush_size > 96)
-    return KC_ERR_ARGUMENT;
-  sqlite3_stmt *statement = NULL;
-  if (sqlite3_prepare_v2(
-          db->handle,
-          "UPDATE app_state SET brush=?1,brush_style=?2,color=?3,"
-          "pressure_mode=?4,brush_size=?5,updated_at_ms=?6 WHERE singleton=1",
-          -1, &statement, NULL) != SQLITE_OK)
-    return sqlite_error(db);
-  sqlite3_bind_int(statement, 1, preferences->tool);
-  sqlite3_bind_int(statement, 2, preferences->style);
-  sqlite3_bind_int(statement, 3, preferences->color);
-  sqlite3_bind_int(statement, 4, preferences->pressure_mode);
-  sqlite3_bind_int(statement, 5, preferences->brush_size);
-  sqlite3_bind_int64(statement, 6, updated_at_ms);
-  int rc = sqlite3_step(statement);
-  sqlite3_finalize(statement);
-  if (rc != SQLITE_DONE)
-    return sqlite_error(db);
-  return sqlite3_changes(db->handle) == 1 ? KC_OK : KC_ERR_INVARIANT;
 }
 
 static KcResult step_insert(KcDb *db, sqlite3_stmt *statement, int64_t *id) {
@@ -1150,19 +1083,20 @@ KcResult kc_db_record_review(KcDb *db, int64_t at, int day, int duration,
       "INSERT INTO "
       "review_events(operation_id,sequence,deck_id,concept_id,profile_id,"
       "output_layer_id,event_kind,occurred_at_ms,study_day,rating,duration_ms,"
-      "introduced,before_exists,before_due,before_last_review,before_stability,"
+      "confidence,introduced,before_exists,before_due,before_last_review,before_stability,"
       "before_difficulty,before_reps,before_lapses,before_rating,before_state,"
       "before_step,before_buried,before_scheduler_version,before_cell_revision,"
       "after_due,after_last_review,after_stability,after_difficulty,after_reps,"
       "after_lapses,after_rating,after_state,after_step,after_buried,after_"
       "scheduler_version,after_cell_revision,task_revision,before_unlocked_"
       "band,after_unlocked_band) SELECT "
-      "?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?"
-      "21,?22,?23,?24,?25,?26,?27,?28,?29,?30,?31,?32,?33,?34,?35,?36,?37,task_"
-      "revision,?38,?39 FROM study_profiles WHERE profile_id=?5 AND deck_id=?3";
+      "?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?"
+      "22,?23,?24,?25,?26,?27,?28,?29,?30,?31,?32,?33,?34,?35,?36,?37,?38,task_"
+      "revision,?39,?40 FROM study_profiles WHERE profile_id=?5 AND deck_id=?3";
   for (size_t i = 0; i < count; i++) {
     if (t[i].key.profile_id != t[0].key.profile_id ||
-        t[i].key.deck_id != t[0].key.deck_id) {
+        t[i].key.deck_id != t[0].key.deck_id || t[i].rating < 1 ||
+        t[i].rating > 4 || t[i].confidence < -1 || t[i].confidence > 3) {
       result = KC_ERR_INVARIANT;
       goto fail;
     }
@@ -1186,16 +1120,17 @@ KcResult kc_db_record_review(KcDb *db, int64_t at, int day, int duration,
     sqlite3_bind_int(s, 9, day);
     sqlite3_bind_int(s, 10, t[i].rating);
     sqlite3_bind_int(s, 11, duration);
-    sqlite3_bind_int(s, 12, t[i].introduced ? 1 : 0);
-    sqlite3_bind_int(s, 13, t[i].before_exists ? 1 : 0);
+    sqlite3_bind_int(s, 12, t[i].confidence);
+    sqlite3_bind_int(s, 13, t[i].introduced ? 1 : 0);
+    sqlite3_bind_int(s, 14, t[i].before_exists ? 1 : 0);
     if (t[i].before_exists)
-      bind_state(s, 14, &t[i].before);
+      bind_state(s, 15, &t[i].before);
     else
-      for (int p = 14; p <= 25; p++)
+      for (int p = 15; p <= 26; p++)
         sqlite3_bind_null(s, p);
-    bind_state(s, 26, &t[i].after);
-    sqlite3_bind_int(s, 38, before_band);
+    bind_state(s, 27, &t[i].after);
     sqlite3_bind_int(s, 39, before_band);
+    sqlite3_bind_int(s, 40, before_band);
     int rc = sqlite3_step(s);
     sqlite3_finalize(s);
     if (rc != SQLITE_DONE) {
@@ -1331,7 +1266,7 @@ KcResult kc_db_undo_operation(KcDb *db, int64_t original, int64_t at) {
         "INSERT INTO "
         "review_events(operation_id,sequence,deck_id,concept_id,profile_id,"
         "output_layer_id,event_kind,occurred_at_ms,study_day,rating,duration_"
-        "ms,introduced,before_exists,before_due,before_last_review,before_"
+        "ms,confidence,introduced,before_exists,before_due,before_last_review,before_"
         "stability,before_difficulty,before_reps,before_lapses,before_rating,"
         "before_state,before_step,before_buried,before_scheduler_version,"
         "before_cell_revision,after_due,after_last_review,after_stability,"
@@ -1339,7 +1274,7 @@ KcResult kc_db_undo_operation(KcDb *db, int64_t original, int64_t at) {
         "after_step,after_buried,after_scheduler_version,after_cell_revision,"
         "task_revision,before_unlocked_band,after_unlocked_band,reverses_"
         "event_id) "
-        "VALUES(?1,?2,?3,?4,?5,?6,'undo',?7,?8,0,0,0,1,?9,?10,?11,?12,?13,?14,?"
+        "VALUES(?1,?2,?3,?4,?5,?6,'undo',?7,?8,0,0,-1,0,1,?9,?10,?11,?12,?13,?14,?"
         "15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?25,?26,?27,?28,?29,?30,?31,?"
         "32,?33,?34,?35,?36)";
     if (sqlite3_prepare_v2(db->handle, insert, -1, &e, NULL) != SQLITE_OK) {
@@ -1612,6 +1547,36 @@ KcResult kc_db_search_concepts(KcDb *db, int64_t deck, const char *query,
     sqlite3_finalize(statement);
     return sqlite_error(db);
   }
+  sqlite3_finalize(statement);
+  return KC_OK;
+}
+
+KcResult kc_db_count_concepts(KcDb *db, int64_t deck, const char *query,
+                              int *count) {
+  if (!db || !db->handle || deck <= 0 || !count)
+    return KC_ERR_ARGUMENT;
+  const bool filtered = query && *query;
+  const char *sql = filtered
+                        ? "SELECT count(*) FROM concepts c WHERE c.deck_id=?1 "
+                          "AND c.status='active' AND (c.canonical_key LIKE "
+                          "'%'||?2||'%' OR EXISTS(SELECT 1 FROM cells cell "
+                          "WHERE cell.deck_id=c.deck_id AND "
+                          "cell.concept_id=c.concept_id AND cell.plain_text "
+                          "LIKE '%'||?2||'%'))"
+                        : "SELECT count(*) FROM concepts WHERE deck_id=?1 "
+                          "AND status='active'";
+  sqlite3_stmt *statement = NULL;
+  if (sqlite3_prepare_v2(db->handle, sql, -1, &statement, NULL) != SQLITE_OK)
+    return sqlite_error(db);
+  sqlite3_bind_int64(statement, 1, deck);
+  if (filtered)
+    sqlite3_bind_text(statement, 2, query, -1, SQLITE_TRANSIENT);
+  int rc = sqlite3_step(statement);
+  if (rc != SQLITE_ROW) {
+    sqlite3_finalize(statement);
+    return sqlite_error(db);
+  }
+  *count = sqlite3_column_int(statement, 0);
   sqlite3_finalize(statement);
   return KC_OK;
 }

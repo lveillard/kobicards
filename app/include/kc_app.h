@@ -16,9 +16,9 @@
 #define KC_APP_LAYERS 32
 #define KC_APP_SESSION 30
 #define KC_ATTEMPT_X 52
-#define KC_ATTEMPT_Y 740
-#define KC_ATTEMPT_WIDTH 990
-#define KC_ATTEMPT_HEIGHT 620
+#define KC_ATTEMPT_Y 720
+#define KC_ATTEMPT_WIDTH 1160
+#define KC_ATTEMPT_HEIGHT 380
 #define KC_EDITOR_X 52
 #define KC_EDITOR_Y 470
 #define KC_EDITOR_WIDTH 1160
@@ -41,7 +41,6 @@ typedef enum {
   KC_SCREEN_SESSION_DONE,
   KC_SCREEN_EDITOR,
   KC_SCREEN_ATTEMPT_KEYBOARD,
-  KC_SCREEN_INK_SETTINGS,
   KC_SCREEN_LAYER_PICKER,
   KC_SCREEN_CONFIRM,
   KC_SCREEN_ERROR,
@@ -70,6 +69,12 @@ typedef enum {
 } KcConfirmation;
 
 typedef enum {
+  KC_SESSION_EXIT_SETUP,
+  KC_SESSION_EXIT_HOME,
+  KC_SESSION_EXIT_APP,
+} KcSessionExit;
+
+typedef enum {
   KC_LAYER_TARGET_INPUT,
   KC_LAYER_TARGET_OUTPUT,
   KC_LAYER_TARGET_CELL,
@@ -87,6 +92,7 @@ typedef struct {
   char deck_title[KC_LABEL_CAP];
   KcConceptRow explore_concepts[KC_APP_PAGE];
   size_t explore_count;
+  int explore_total;
   int explore_offset;
   bool explore_has_next;
   char explore_query[KC_LABEL_CAP];
@@ -126,22 +132,19 @@ typedef struct {
   int answered;
   int remembered;
   int64_t shown_at_ms;
+  int pre_reveal_confidence;
   int64_t last_operation_id;
   KcRating last_rating;
   bool has_last_rating;
+  int64_t operation_history[KC_APP_SESSION];
+  bool remembered_history[KC_APP_SESSION];
+  bool completed_history[KC_APP_SESSION];
   size_t active_input;
   size_t active_output;
   KcInkDocument attempts[KC_APP_LAYERS];
-  uint8_t attempt_modes[KC_APP_LAYERS];
   char attempt_text[KC_APP_LAYERS][384];
   bool attempt_pointer_active;
   uint64_t attempt_started_ms;
-  uint16_t brush_size;
-  int ink_tool;
-  int pressure_mode;
-  uint8_t ink_style;
-  uint8_t ink_color_index;
-  uint32_t ink_color;
   KcRating pending_ratings[KC_APP_LAYERS];
   bool output_rated[KC_APP_LAYERS];
   size_t rated_output_count;
@@ -158,13 +161,13 @@ typedef struct {
   bool editor_positioning_text;
   bool editor_pointer_is_text;
   KcScreen editor_return_screen;
-  KcScreen ink_settings_return_screen;
   KcScreen layer_picker_return_screen;
   KcLayerTarget layer_picker_target;
   int layer_picker_offset;
   bool editor_pointer_active;
   uint64_t editor_started_ms;
   bool keyboard_visible;
+  bool keyboard_layout_open;
   int keyboard_layout;
   bool keyboard_shift;
   KcNameTask name_task;
@@ -203,6 +206,7 @@ void kc_app_exit_session(KcApp *app);
 void kc_app_request_confirmation(KcApp *app, KcConfirmation confirmation);
 void kc_app_cancel_confirmation(KcApp *app);
 void kc_app_confirm(KcApp *app);
+void kc_app_confirm_session_exit(KcApp *app, KcSessionExit destination);
 KcResult kc_app_select_profile(KcApp *app, int64_t profile_id);
 KcResult kc_app_start_review(KcApp *app, int64_t now_ms, int limit,
                              bool include_new);
@@ -210,6 +214,7 @@ void kc_app_reveal(KcApp *app);
 KcResult kc_app_rate(KcApp *app, KcRating rating, int64_t now_ms,
                      int study_day);
 KcResult kc_app_undo(KcApp *app, int64_t now_ms);
+KcResult kc_app_previous_card(KcApp *app, int64_t now_ms);
 void kc_app_back(KcApp *app);
 void kc_app_select_input(KcApp *app, size_t index);
 void kc_app_select_output(KcApp *app, size_t index);
@@ -226,16 +231,16 @@ bool kc_app_editor_backspace(KcApp *app);
 void kc_app_place_editor_text(KcApp *app);
 void kc_app_toggle_editor_text_alignment(KcApp *app);
 void kc_app_cycle_editor_mode(KcApp *app);
-void kc_app_set_attempt_mode(KcApp *app, int mode);
+void kc_app_open_attempt_keyboard(KcApp *app);
 void kc_app_clear_attempt(KcApp *app);
 bool kc_app_undo_ink(KcApp *app);
 void kc_app_close_attempt_keyboard(KcApp *app);
-KcResult kc_app_open_ink_settings(KcApp *app);
-void kc_app_close_ink_settings(KcApp *app);
 void kc_app_open_layer_picker(KcApp *app, KcLayerTarget target);
 void kc_app_close_layer_picker(KcApp *app);
 void kc_app_toggle_keyboard(KcApp *app);
-void kc_app_cycle_keyboard_layout(KcApp *app);
+void kc_app_set_keyboard_layout(KcApp *app, int layout);
+void kc_app_open_keyboard_layout(KcApp *app);
+void kc_app_close_keyboard_layout(KcApp *app);
 void kc_app_toggle_keyboard_shift(KcApp *app);
 KcResult kc_app_begin_name_task(KcApp *app, KcNameTask task,
                                 int64_t target_layer_id);
@@ -243,16 +248,10 @@ KcResult kc_app_submit_name(KcApp *app, int64_t now_ms);
 void kc_app_toggle_builder_layer(KcApp *app, size_t index, bool output);
 KcResult kc_app_save_profile(KcApp *app, int64_t now_ms);
 KcResult kc_app_edit_profile(KcApp *app);
-KcResult kc_app_set_ink_tool(KcApp *app, int tool, int64_t now_ms);
-KcResult kc_app_set_ink_style(KcApp *app, int style, int64_t now_ms);
-KcResult kc_app_set_ink_pressure(KcApp *app, int mode, int64_t now_ms);
-KcResult kc_app_set_ink_color(KcApp *app, int color, int64_t now_ms);
-KcResult kc_app_change_brush_size(KcApp *app, int delta, int64_t now_ms);
+void kc_app_set_pre_reveal_confidence(KcApp *app, int confidence);
 void kc_app_change_session_limit(KcApp *app, int delta);
 void kc_app_set_session_mode(KcApp *app, KcSessionMode mode);
 void kc_app_toggle_include_new(KcApp *app);
 void kc_app_toggle_shuffle(KcApp *app);
-size_t kc_app_ink_palette_count(void);
-uint32_t kc_app_ink_palette_color(size_t index);
 
 #endif

@@ -1,10 +1,18 @@
 param(
     [Parameter(Mandatory = $true)]
     [string]$Kobo,
-    [string]$PackageRoot = "$PSScriptRoot\..\dist\kobicards"
+    [string]$PackageRoot = ""
 )
 
 $ErrorActionPreference = "Stop"
+if (-not $PackageRoot) {
+    $localPayload = Join-Path $PSScriptRoot ".adds\kobicards"
+    $PackageRoot = if (Test-Path -LiteralPath $localPayload -PathType Container) {
+        $PSScriptRoot
+    } else {
+        Join-Path $PSScriptRoot "..\dist\kobicards"
+    }
+}
 $drive = (Resolve-Path -LiteralPath $Kobo).Path.TrimEnd('\')
 $source = (Resolve-Path -LiteralPath (Join-Path $PackageRoot ".adds\kobicards")).Path
 if (-not (Test-Path -LiteralPath (Join-Path $drive ".kobo") -PathType Container)) {
@@ -35,6 +43,23 @@ try {
     $menuDirectory = Join-Path $adds "nm"
     $menuPath = Join-Path $menuDirectory "kobicards"
     New-Item -ItemType Directory -Path $menuDirectory -Force | Out-Null
+    # NickelMenu parses every file in .adds/nm, including backups. Move only
+    # backups previously created by Kobicards outside that live directory.
+    $menuBackups = @(Get-ChildItem -LiteralPath $menuDirectory -File `
+        -Filter "*.kobicards-*.bak")
+    if ($menuBackups.Count -gt 0) {
+        $menuBackupDirectory = Join-Path $adds "kobicards-menu-backups"
+        New-Item -ItemType Directory -Path $menuBackupDirectory -Force |
+            Out-Null
+        foreach ($menuBackup in $menuBackups) {
+            $destination = Join-Path $menuBackupDirectory $menuBackup.Name
+            if (Test-Path -LiteralPath $destination) {
+                $destination = Join-Path $menuBackupDirectory `
+                    "$($menuBackup.BaseName)-$stamp$($menuBackup.Extension)"
+            }
+            Move-Item -LiteralPath $menuBackup.FullName -Destination $destination
+        }
+    }
     $menu = "menu_item:main:Kobicards:cmd_spawn:quiet:/bin/sh /mnt/onboard/.adds/kobicards/launch.sh`n"
     [System.IO.File]::WriteAllText($menuPath, $menu,
         [System.Text.UTF8Encoding]::new($false))

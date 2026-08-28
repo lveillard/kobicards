@@ -43,7 +43,7 @@ int main(int argc, char **argv) {
   KcDb db;
   CHECK(kc_db_open(&db, ":memory:", true) == KC_OK);
   CHECK(kc_db_create_schema(&db) == KC_OK);
-  int64_t deck, front, back, concept, profile;
+  int64_t deck, front, back, concept, second_concept, profile;
   CHECK(kc_db_create_deck(&db, "demo", "Demo", &deck) == KC_OK);
   CHECK(kc_db_create_layer(&db, deck, "front", "Question", KC_EDITOR_TEXT, 100,
                            &front) == KC_OK);
@@ -63,6 +63,10 @@ int main(int argc, char **argv) {
                              300 + i * 100, &layer) == KC_OK);
     CHECK(put_text(&db, deck, concept, layer, value, 300 + i * 100) == KC_OK);
   }
+  CHECK(kc_db_create_concept(&db, deck, "two", "two", "concept", 1,
+                             &second_concept) == KC_OK);
+  CHECK(put_text(&db, deck, second_concept, front, "二", 100) == KC_OK);
+  CHECK(put_text(&db, deck, second_concept, back, "δύο", 200) == KC_OK);
   CHECK(kc_db_create_profile(&db, deck, "forward", "Japanese → Greek", 100,
                              &profile) == KC_OK);
   CHECK(kc_db_add_profile_layer(&db, deck, profile, "input", front, 100) ==
@@ -117,13 +121,85 @@ int main(int argc, char **argv) {
   CHECK(kc_panel_end_event(&panel));
   control = control_by_id(&frame, "session.start");
   CHECK(control && control->action == KC_ACTION_START_REVIEW);
-  CHECK(control_by_id(&frame, "session.mode.practice"));
-  CHECK(control_by_id(&frame, "session.mode.exam"));
+  control = control_by_id(&frame, "session.mode.practice");
+  CHECK(control && control->action == KC_ACTION_SET_SESSION_MODE);
+  CHECK(kc_ui_activate(&app, control, 1120, 20260827) == KC_OK &&
+        app.session_mode == KC_SESSION_PRACTICE);
+  KcRefreshRequest setup_refresh = kc_ui_refresh_after(
+      &app, KC_SCREEN_SESSION_SETUP, KC_ACTION_SET_SESSION_MODE);
+  CHECK(setup_refresh.region.y == 132 &&
+        setup_refresh.region.height == KC_SCREEN_HEIGHT - 132);
+  control = control_by_id(&frame, "session.less");
+  CHECK(control && kc_ui_activate(&app, control, 1130, 20260827) == KC_OK &&
+        app.session_limit == 15);
+  control = control_by_id(&frame, "session.new");
+  CHECK(control && kc_ui_activate(&app, control, 1140, 20260827) == KC_OK &&
+        !app.include_new);
+  control = control_by_id(&frame, "session.shuffle");
+  CHECK(control && kc_ui_activate(&app, control, 1150, 20260827) == KC_OK &&
+        !app.shuffle);
+  kc_panel_begin_event(&panel);
+  CHECK(kc_ui_render(&app, panel.desired, KC_SCREEN_WIDTH, &fonts, &frame));
+  CHECK(kc_panel_present(&panel, &setup_refresh));
+  CHECK(kc_panel_end_event(&panel));
+  control = control_by_id(&frame, "session.mode.review");
+  CHECK(control && kc_ui_activate(&app, control, 1160, 20260827) == KC_OK &&
+        app.session_mode == KC_SESSION_REVIEW);
+  control = control_by_id(&frame, "session.new");
+  CHECK(control && kc_ui_activate(&app, control, 1170, 20260827) == KC_OK &&
+        app.include_new);
+  control = control_by_id(&frame, "session.shuffle");
+  CHECK(control && kc_ui_activate(&app, control, 1180, 20260827) == KC_OK &&
+        app.shuffle);
+  control = control_by_id(&frame, "session.start");
+  CHECK(control && !control_by_id(&frame, "session.mode.exam.selected"));
   CHECK(kc_ui_activate(&app, control, 1200, 20260827) == KC_OK);
   kc_panel_begin_event(&panel);
   CHECK(kc_ui_render(&app, panel.desired, KC_SCREEN_WIDTH, &fonts, &frame));
   CHECK(kc_panel_present(&panel, &frame.refresh));
   CHECK(kc_panel_end_event(&panel));
+  CHECK(control_by_id(&frame, "confidence.0"));
+  CHECK(control_by_id(&frame, "confidence.3"));
+  CHECK(control_by_id(&frame, "attempt.pen"));
+  CHECK(!control_by_id(&frame, "review.ink-tools"));
+  control = control_by_id(&frame, "review.exit");
+  CHECK(control && kc_ui_activate(&app, control, 1205, 20260827) == KC_OK &&
+        app.screen == KC_SCREEN_CONFIRM);
+  kc_panel_begin_event(&panel);
+  CHECK(kc_ui_render(&app, panel.desired, KC_SCREEN_WIDTH, &fonts, &frame));
+  CHECK(kc_panel_present(&panel, &frame.refresh));
+  CHECK(kc_panel_end_event(&panel));
+  CHECK(control_by_id(&frame, "confirm.session.setup"));
+  CHECK(control_by_id(&frame, "confirm.session.home"));
+  CHECK(control_by_id(&frame, "confirm.session.app"));
+  control = control_by_id(&frame, "confirm.cancel");
+  CHECK(control && kc_ui_activate(&app, control, 1206, 20260827) == KC_OK &&
+        app.screen == KC_SCREEN_REVIEW_QUESTION);
+  kc_panel_begin_event(&panel);
+  CHECK(kc_ui_render(&app, panel.desired, KC_SCREEN_WIDTH, &fonts, &frame));
+  CHECK(kc_panel_present(&panel, &frame.refresh));
+  CHECK(kc_panel_end_event(&panel));
+  control = control_by_id(&frame, "attempt.keyboard");
+  CHECK(control && kc_ui_activate(&app, control, 1210, 20260827) == KC_OK &&
+        app.screen == KC_SCREEN_ATTEMPT_KEYBOARD);
+  kc_panel_begin_event(&panel);
+  CHECK(kc_ui_render(&app, panel.desired, KC_SCREEN_WIDTH, &fonts, &frame));
+  CHECK(kc_panel_present(&panel, &frame.refresh));
+  CHECK(kc_panel_end_event(&panel));
+  control = control_by_id(&frame, "keyboard.layout");
+  CHECK(control && kc_ui_activate(&app, control, 1220, 20260827) == KC_OK &&
+        app.keyboard_layout_open);
+  kc_panel_begin_event(&panel);
+  CHECK(kc_ui_render(&app, panel.desired, KC_SCREEN_WIDTH, &fonts, &frame));
+  CHECK(kc_panel_present(&panel, &frame.refresh));
+  CHECK(kc_panel_end_event(&panel));
+  CHECK(frame.control_count == 4);
+  CHECK(control_by_id(&frame, "keyboard.language.0"));
+  CHECK(!control_by_id(&frame, "keyboard.0.0"));
+  control = control_by_id(&frame, "keyboard.language.2");
+  CHECK(control && kc_ui_activate(&app, control, 1230, 20260827) == KC_OK &&
+        !app.keyboard_layout_open && app.keyboard_layout == 2);
+  kc_app_close_attempt_keyboard(&app);
   KcPointerEvent down = {KC_POINTER_DOWN, KC_POINTER_PEN, 100, 1000, 30000,
                          1300};
   KcRect dirty;
@@ -133,6 +209,39 @@ int main(int argc, char **argv) {
   KcRefreshRequest preview = {dirty, KC_REFRESH_FAST_MONO, false, false};
   CHECK(kc_panel_present(&panel, &preview));
   CHECK(kc_panel_end_event(&panel));
+  KcPointerEvent up = {KC_POINTER_UP, KC_POINTER_PEN, 140, 1030, 30000,
+                       1310};
+  CHECK(kc_app_handle_attempt_pointer(&app, &up, &dirty));
+  kc_app_set_pre_reveal_confidence(&app, 2);
+  kc_app_reveal(&app);
+  kc_panel_begin_event(&panel);
+  CHECK(kc_ui_render(&app, panel.desired, KC_SCREEN_WIDTH, &fonts, &frame));
+  CHECK(kc_panel_present(&panel, &frame.refresh));
+  CHECK(kc_panel_end_event(&panel));
+  CHECK(control_by_id(&frame, "review.edit"));
+  CHECK(control_by_id(&frame, "rate.forgot"));
+  CHECK(control_by_id(&frame, "rate.hard"));
+  CHECK(control_by_id(&frame, "rate.good"));
+  CHECK(control_by_id(&frame, "rate.easy"));
+  CHECK(!control_by_id(&frame, "review.ink-tools"));
+  control = control_by_id(&frame, "rate.easy");
+  CHECK(control && kc_ui_activate(&app, control, 1320, 20260827) == KC_OK &&
+        app.screen == KC_SCREEN_REVIEW_QUESTION && app.queue_index == 1);
+  kc_panel_begin_event(&panel);
+  CHECK(kc_ui_render(&app, panel.desired, KC_SCREEN_WIDTH, &fonts, &frame));
+  CHECK(kc_panel_present(&panel, &frame.refresh));
+  CHECK(kc_panel_end_event(&panel));
+  control = control_by_id(&frame, "review.previous");
+  CHECK(control && control->action == KC_ACTION_PREVIOUS_CARD);
+  CHECK(kc_ui_activate(&app, control, 1330, 20260827) == KC_OK &&
+        app.screen == KC_SCREEN_REVIEW_QUESTION && app.queue_index == 0 &&
+        app.answered == 0);
+  KcReviewState rewound_state;
+  bool rewound_exists = true;
+  CHECK(kc_db_get_review_state(
+            &db, (KcReviewKey){deck, concept, profile, back}, &rewound_state,
+            &rewound_exists) == KC_OK &&
+        !rewound_exists);
 
   kc_app_exit_session(&app);
   kc_app_back(&app);

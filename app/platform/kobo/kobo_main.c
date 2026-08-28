@@ -875,22 +875,19 @@ int main(int argc, char **argv) {
         kc_app_handle_attempt_pointer(&app, pointer, &dirty) ||
         kc_app_handle_editor_pointer(&app, pointer, &dirty);
     if (ink_changed) {
-      bool direct_ink = pointer->tool == KC_POINTER_PEN && app.ink_tool == 0 &&
+      bool direct_ink = pointer->tool == KC_POINTER_PEN &&
                         !app.editor_pointer_is_text;
       if (direct_ink)
         direct_ink = kc_ui_render_live_ink(&app, context.surface,
                                            KC_SCREEN_WIDTH, &dirty);
       bool direct_erase = !app.editor_pointer_is_text &&
-                          (pointer->tool == KC_POINTER_ERASER ||
-                           app.ink_tool != 0);
+                          pointer->tool == KC_POINTER_ERASER;
       if (direct_erase)
         direct_erase = kc_ui_render_ink_canvas(&app, context.surface,
                                                KC_SCREEN_WIDTH, &dirty);
       bool rendered = true;
       if (direct_ink || direct_erase) {
-        bool needs_color = app.ink_color != 0xff000000U ||
-                           app.ink_style == 4 || app.pressure_mode == 2 ||
-                           direct_erase;
+        bool needs_color = direct_erase;
         queue_ink_region(&context, dirty);
         if (needs_color)
           queue_color_region(&context, dirty);
@@ -906,14 +903,12 @@ int main(int argc, char **argv) {
         break;
       }
       if ((direct_ink || direct_erase) && pointer->phase == KC_POINTER_UP) {
-        bool needs_color = app.ink_color != 0xff000000U ||
-                           app.ink_style == 4 || app.pressure_mode == 2 ||
-                           direct_erase;
+        bool needs_color = direct_erase;
         char detail[192];
         snprintf(detail, sizeof(detail),
                  "screen=%d tool=%d eraser=%d pressure=%d color=%d submissions=%u "
                  "coalesced=%u color_submissions=%u",
-                 app.screen, app.ink_tool, direct_erase, pointer->pressure,
+                 app.screen, pointer->tool, direct_erase, pointer->pressure,
                  needs_color,
                  context.ink_submissions, context.ink_coalesced,
                  context.color_submissions);

@@ -78,14 +78,13 @@ int main(void) {
         app.screen == KC_SCREEN_SESSION_SETUP);
   CHECK(kc_app_start_review(&app, 1000000, 10, true) == KC_OK);
   CHECK(app.screen == KC_SCREEN_REVIEW_QUESTION && app.queue_count == 1);
-  kc_app_set_attempt_mode(&app, 1);
-  CHECK(app.screen == KC_SCREEN_ATTEMPT_KEYBOARD && app.attempt_modes[0] == 1);
+  kc_app_open_attempt_keyboard(&app);
+  CHECK(app.screen == KC_SCREEN_ATTEMPT_KEYBOARD);
   CHECK(kc_app_editor_insert_text(&app, "typed recall"));
   kc_app_close_attempt_keyboard(&app);
   CHECK(app.screen == KC_SCREEN_REVIEW_QUESTION &&
         !strcmp(app.attempt_text[0], "typed recall"));
-  kc_app_set_attempt_mode(&app, 0);
-  CHECK(app.screen == KC_SCREEN_REVIEW_QUESTION && app.attempt_modes[0] == 0);
+  CHECK(app.screen == KC_SCREEN_REVIEW_QUESTION);
   KcRect dirty;
   KcPointerEvent down = {KC_POINTER_DOWN, KC_POINTER_PEN, 100, 1000,
                          20000,           1000010};
@@ -97,6 +96,7 @@ int main(void) {
   CHECK(kc_app_handle_attempt_pointer(&app, &move, &dirty));
   CHECK(kc_app_handle_attempt_pointer(&app, &up, &dirty));
   CHECK(kc_ink_has_content(&app.attempts[0]));
+  kc_app_set_pre_reveal_confidence(&app, 2);
   kc_app_reveal(&app);
   CHECK(app.screen == KC_SCREEN_REVIEW_ANSWER);
   CHECK(kc_app_open_editor(&app, explanation) == KC_OK);
@@ -141,7 +141,7 @@ int main(void) {
   CHECK(app.screen == KC_SCREEN_REVIEW_ANSWER && app.active_output == 0 &&
         app.output_rated[1]);
   CHECK(sqlite3_total_changes(db.handle) > 0);
-  CHECK(kc_app_rate(&app, KC_RATING_INSTANT, 1001100, 20260827) == KC_OK);
+  CHECK(kc_app_rate(&app, KC_RATING_EASY, 1001100, 20260827) == KC_OK);
   CHECK(app.screen == KC_SCREEN_SESSION_DONE && app.answered == 1);
   CHECK(app.remembered == 0);
   CHECK(kc_app_undo(&app, 1002000) == KC_OK);
@@ -155,13 +155,14 @@ int main(void) {
       .stability_days = 3.0,
       .difficulty = 5.0,
       .reps = 2,
-      .last_rating = KC_RATING_INSTANT,
+      .last_rating = KC_RATING_EASY,
       .scheduler_state = 1,
-      .scheduler_version = 4,
+      .scheduler_version = 5,
       .cell_revision = 1,
   };
   future.event_kind = "rating";
-  future.rating = KC_RATING_INSTANT;
+  future.rating = KC_RATING_EASY;
+  future.confidence = -1;
   future.introduced = true;
   CHECK(kc_db_record_review(&db, 1002000, 20260827, 100, &future, 1,
                             NULL) == KC_OK);
@@ -175,8 +176,8 @@ int main(void) {
   CHECK(kc_app_start_review(&app, 1002600, 10, true) == KC_OK);
   CHECK(app.output_count == 2);
   kc_app_reveal(&app);
-  CHECK(kc_app_rate(&app, KC_RATING_INSTANT, 1002700, 20260827) == KC_OK);
-  CHECK(kc_app_rate(&app, KC_RATING_INSTANT, 1002800, 20260827) == KC_OK);
+  CHECK(kc_app_rate(&app, KC_RATING_EASY, 1002700, 20260827) == KC_OK);
+  CHECK(kc_app_rate(&app, KC_RATING_EASY, 1002800, 20260827) == KC_OK);
   CHECK(app.screen == KC_SCREEN_SESSION_DONE && app.last_operation_id == 0);
   KcReviewState unchanged;
   bool unchanged_exists = false;

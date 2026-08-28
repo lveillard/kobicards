@@ -5,10 +5,10 @@
 #include <stdlib.h>
 #include <string.h>
 
-static const uint32_t INK_PALETTE[] = {
-    0xff000000U, 0xffc60c30U, 0xffee7830U, 0xffffd44dU, 0xff00985fU,
-    0xffa6ff00U, 0xffec94ceU, 0xff0065bdU, 0xff8d4cf6U, 0xff949494U,
-};
+#define KC_CARD_INK_COLOR 0xff000000U
+#define KC_CARD_INK_SIZE 5
+#define KC_CARD_INK_STYLE 0
+#define KC_CARD_INK_PRESSURE 1
 
 static KcResult app_error(KcApp *app, KcResult result);
 
@@ -51,16 +51,6 @@ static KcResult load_cell_ink(KcApp *app, int64_t concept_id) {
   return KC_OK;
 }
 
-static KcResult save_ink_preferences(KcApp *app, int64_t now_ms) {
-  KcInkPreferences preferences = {
-      app->ink_tool,       app->ink_style, app->ink_color_index,
-      app->pressure_mode, app->brush_size,
-  };
-  KcResult result =
-      kc_db_set_ink_preferences(app->db, &preferences, now_ms);
-  return result == KC_OK ? KC_OK : app_error(app, result);
-}
-
 static KcResult app_error(KcApp *app, KcResult result) {
   const char *message = kc_db_error(app->db);
   snprintf(app->error, sizeof(app->error), "%s",
@@ -100,7 +90,6 @@ static KcResult load_card(KcApp *app, int64_t now_ms) {
   }
   for (size_t i = 0; i < KC_APP_LAYERS; ++i)
     kc_ink_clear(&app->attempts[i]);
-  memset(app->attempt_modes, 0, sizeof(app->attempt_modes));
   memset(app->attempt_text, 0, sizeof(app->attempt_text));
   app->active_input = 0;
   app->active_output = 0;
@@ -109,6 +98,7 @@ static KcResult load_card(KcApp *app, int64_t now_ms) {
   memset(app->pending_ratings, 0, sizeof(app->pending_ratings));
   memset(app->output_rated, 0, sizeof(app->output_rated));
   app->attempt_pointer_active = false;
+  app->pre_reveal_confidence = -1;
   app->shown_at_ms = now_ms;
   app->screen = KC_SCREEN_REVIEW_QUESTION;
   return KC_OK;
@@ -128,25 +118,9 @@ KcResult kc_app_open(KcApp *app, KcDb *db) {
   app->session_mode = KC_SESSION_REVIEW;
   app->include_new = true;
   app->shuffle = true;
-  app->brush_size = 5;
-  app->ink_tool = 0;
-  app->pressure_mode = 1;
-  app->ink_style = 0;
-  app->ink_color_index = 0;
-  app->ink_color = 0xff000000U;
-  KcInkPreferences preferences;
-  KcResult result = kc_db_get_ink_preferences(db, &preferences);
-  if (result != KC_OK)
-    return app_error(app, result);
-  app->ink_tool = preferences.tool;
-  app->ink_style = (uint8_t)preferences.style;
-  app->ink_color_index = (uint8_t)preferences.color;
-  app->pressure_mode = preferences.pressure_mode;
-  app->brush_size = (uint16_t)preferences.brush_size;
-  if (app->ink_color_index >= sizeof(INK_PALETTE) / sizeof(INK_PALETTE[0]))
-    app->ink_color_index = 0;
-  app->ink_color = INK_PALETTE[app->ink_color_index];
-  result = kc_db_list_decks(db, 0, app->decks, KC_DECK_PAGE, &app->deck_count);
+  app->pre_reveal_confidence = -1;
+  KcResult result =
+      kc_db_list_decks(db, 0, app->decks, KC_DECK_PAGE, &app->deck_count);
   if (result != KC_OK)
     return app_error(app, result);
   KcDeckRow next_deck;
@@ -315,7 +289,9 @@ static KcResult load_explore_page(KcApp *app, int offset) {
   app->explore_count = count;
   app->explore_offset = offset;
   app->explore_has_next = next_count > 0;
-  return KC_OK;
+  result = kc_db_count_concepts(app->db, app->deck_id, app->explore_query,
+                                &app->explore_total);
+  return result == KC_OK ? KC_OK : app_error(app, result);
 }
 
 KcResult kc_app_open_explore(KcApp *app) {
@@ -466,6 +442,11 @@ void kc_app_exit_session(KcApp *app) {
   app->queue_count = 0;
   app->queue_index = 0;
   app->cell_count = 0;
+  app->last_operation_id = 0;
+  app->has_last_rating = false;
+  memset(app->operation_history, 0, sizeof(app->operation_history));
+  memset(app->remembered_history, 0, sizeof(app->remembered_history));
+  memset(app->completed_history, 0, sizeof(app->completed_history));
   KcResult result = load_profile_definition(app);
   if (result != KC_OK) {
     app_error(app, result);
@@ -504,6 +485,21 @@ void kc_app_confirm(KcApp *app) {
   }
 }
 
+void kc_app_confirm_session_exit(KcApp *app, KcSessionExit destination) {
+  if (!app || app->screen != KC_SCREEN_CONFIRM ||
+      app->confirmation != KC_CONFIRM_EXIT_SESSION ||
+      destination < KC_SESSION_EXIT_SETUP || destination > KC_SESSION_EXIT_APP)
+    return;
+  app->confirmation = KC_CONFIRM_NONE;
+  if (destination == KC_SESSION_EXIT_APP) {
+    app->quit_requested = true;
+    return;
+  }
+  kc_app_exit_session(app);
+  if (destination == KC_SESSION_EXIT_HOME)
+    app->screen = KC_SCREEN_DECKS;
+}
+
 KcResult kc_app_select_profile(KcApp *app, int64_t profile_id) {
   if (!app || !app->db)
     return KC_ERR_ARGUMENT;
@@ -534,6 +530,9 @@ KcResult kc_app_start_review(KcApp *app, int64_t now_ms, int limit,
   app->remembered = 0;
   app->last_operation_id = 0;
   app->has_last_rating = false;
+  memset(app->operation_history, 0, sizeof(app->operation_history));
+  memset(app->remembered_history, 0, sizeof(app->remembered_history));
+  memset(app->completed_history, 0, sizeof(app->completed_history));
   KcQueuePolicy policy = app->session_mode == KC_SESSION_REVIEW
                              ? KC_QUEUE_SCHEDULED
                              : KC_QUEUE_ALL_ELIGIBLE;
@@ -580,7 +579,7 @@ static const KcCellRow *cell_for_layer(const KcApp *app, int64_t layer_id) {
 KcResult kc_app_rate(KcApp *app, KcRating rating, int64_t now_ms,
                      int study_day) {
   if (!app || app->screen != KC_SCREEN_REVIEW_ANSWER ||
-      rating < KC_RATING_FORGOT || rating > KC_RATING_INSTANT)
+      rating < KC_RATING_FORGOT || rating > KC_RATING_EASY)
     return KC_ERR_ARGUMENT;
   if (app->active_output >= app->output_count ||
       app->output_rated[app->active_output])
@@ -601,12 +600,15 @@ KcResult kc_app_rate(KcApp *app, KcRating rating, int64_t now_ms,
     if (app->pending_ratings[i] == KC_RATING_FORGOT)
       all_remembered = false;
   if (app->session_mode != KC_SESSION_REVIEW) {
+    size_t completed_index = app->queue_index;
     app->answered++;
     if (all_remembered)
       app->remembered++;
     app->last_operation_id = 0;
-    app->last_rating = all_remembered ? KC_RATING_INSTANT : KC_RATING_FORGOT;
+    app->last_rating = all_remembered ? KC_RATING_EASY : KC_RATING_FORGOT;
     app->has_last_rating = true;
+    app->completed_history[completed_index] = true;
+    app->remembered_history[completed_index] = all_remembered;
     app->queue_index++;
     return load_card(app, now_ms);
   }
@@ -632,6 +634,7 @@ KcResult kc_app_rate(KcApp *app, KcRating rating, int64_t now_ms,
                            output_rating, now_ms, cell->revision);
     transition->event_kind = "rating";
     transition->rating = output_rating;
+    transition->confidence = app->pre_reveal_confidence;
     transition->introduced = !transition->before_exists;
   }
   if (!count)
@@ -646,32 +649,62 @@ KcResult kc_app_rate(KcApp *app, KcRating rating, int64_t now_ms,
                           count, &app->last_operation_id);
   if (result != KC_OK)
     return app_error(app, result);
+  size_t completed_index = app->queue_index;
   app->answered++;
   if (all_remembered)
     app->remembered++;
-  app->last_rating = all_remembered ? KC_RATING_INSTANT : KC_RATING_FORGOT;
+  app->last_rating = all_remembered ? KC_RATING_EASY : KC_RATING_FORGOT;
   app->has_last_rating = true;
+  app->operation_history[completed_index] = app->last_operation_id;
+  app->completed_history[completed_index] = true;
+  app->remembered_history[completed_index] = all_remembered;
   app->queue_index++;
+  return load_card(app, now_ms);
+}
+
+static KcResult rewind_previous_card(KcApp *app, int64_t now_ms) {
+  if (!app || app->queue_index == 0)
+    return KC_ERR_NOT_FOUND;
+  size_t target = app->queue_index;
+  do {
+    target--;
+  } while (target > 0 && !app->completed_history[target]);
+  if (!app->completed_history[target])
+    return KC_ERR_NOT_FOUND;
+  int64_t operation = app->operation_history[target];
+  if (app->session_mode == KC_SESSION_REVIEW) {
+    if (operation <= 0)
+      return KC_ERR_NOT_FOUND;
+    KcResult result = kc_db_undo_operation(app->db, operation, now_ms);
+    if (result != KC_OK)
+      return result;
+  }
+  if (app->completed_history[target] && app->answered > 0)
+    app->answered--;
+  if (app->remembered_history[target] && app->remembered > 0)
+    app->remembered--;
+  app->operation_history[target] = 0;
+  app->completed_history[target] = false;
+  app->remembered_history[target] = false;
+  app->queue_index = target;
+  app->has_last_rating = target > 0 && app->completed_history[target - 1];
+  app->last_rating = app->has_last_rating && app->remembered_history[target - 1]
+                         ? KC_RATING_EASY
+                         : KC_RATING_FORGOT;
+  app->last_operation_id = target > 0 ? app->operation_history[target - 1] : 0;
   return load_card(app, now_ms);
 }
 
 KcResult kc_app_undo(KcApp *app, int64_t now_ms) {
   if (!app || app->last_operation_id <= 0)
     return KC_ERR_NOT_FOUND;
-  KcResult result =
-      kc_db_undo_operation(app->db, app->last_operation_id, now_ms);
-  if (result != KC_OK)
-    return result;
-  if (app->queue_index > 0)
-    app->queue_index--;
-  if (app->answered > 0)
-    app->answered--;
-  if (app->has_last_rating && app->last_rating != KC_RATING_FORGOT &&
-      app->remembered > 0)
-    app->remembered--;
-  app->last_operation_id = 0;
-  app->has_last_rating = false;
-  return load_card(app, now_ms);
+  return rewind_previous_card(app, now_ms);
+}
+
+KcResult kc_app_previous_card(KcApp *app, int64_t now_ms) {
+  if (!app || app->screen != KC_SCREEN_REVIEW_QUESTION)
+    return KC_ERR_ARGUMENT;
+  return rewind_previous_card(app, now_ms);
 }
 
 void kc_app_back(KcApp *app) {
@@ -687,9 +720,6 @@ void kc_app_back(KcApp *app) {
     break;
   case KC_SCREEN_ATTEMPT_KEYBOARD:
     app->screen = KC_SCREEN_REVIEW_QUESTION;
-    break;
-  case KC_SCREEN_INK_SETTINGS:
-    app->screen = app->ink_settings_return_screen;
     break;
   case KC_SCREEN_LAYER_PICKER:
     kc_app_close_layer_picker(app);
@@ -762,7 +792,6 @@ bool kc_app_handle_attempt_pointer(KcApp *app, const KcPointerEvent *event,
                                    KcRect *dirty) {
   if (!app || !event || app->screen != KC_SCREEN_REVIEW_QUESTION ||
       app->active_output >= app->output_count ||
-      app->attempt_modes[app->active_output] != 0 ||
       event->tool == KC_POINTER_FINGER)
     return false;
   KcRect canvas = {KC_ATTEMPT_X, KC_ATTEMPT_Y, KC_ATTEMPT_WIDTH,
@@ -771,15 +800,12 @@ bool kc_app_handle_attempt_pointer(KcApp *app, const KcPointerEvent *event,
                 event->x < canvas.x + canvas.width &&
                 event->y < canvas.y + canvas.height;
   KcInkDocument *document = &app->attempts[app->active_output];
-  int radius = clamp_int(app->brush_size * 3, 12, 72);
-  if (event->tool == KC_POINTER_ERASER || app->ink_tool != 0) {
+  int radius = KC_CARD_INK_SIZE * 3;
+  if (event->tool == KC_POINTER_ERASER) {
     if (!inside)
       return false;
-    bool pixel = app->ink_tool == 2;
-    bool changed = (pixel ? kc_ink_erase_pixels(document, event->x, event->y,
-                                                radius)
-                          : kc_ink_erase_strokes(document, event->x, event->y,
-                                                  radius)) > 0;
+    bool changed =
+        kc_ink_erase_strokes(document, event->x, event->y, radius) > 0;
     if (changed && dirty)
       *dirty = canvas;
     return changed;
@@ -788,8 +814,8 @@ bool kc_app_handle_attempt_pointer(KcApp *app, const KcPointerEvent *event,
   if (event->phase == KC_POINTER_DOWN && inside) {
     app->attempt_pointer_active =
         kc_ink_begin_stroke(document, event->x, event->y, pressure,
-                            app->ink_color, app->brush_size, app->ink_style,
-                            (uint8_t)app->pressure_mode);
+                            KC_CARD_INK_COLOR, KC_CARD_INK_SIZE,
+                            KC_CARD_INK_STYLE, KC_CARD_INK_PRESSURE);
     app->attempt_started_ms = event->timestamp_ms;
   } else if (event->phase == KC_POINTER_MOVE && app->attempt_pointer_active) {
     uint64_t elapsed = event->timestamp_ms - app->attempt_started_ms;
@@ -944,16 +970,12 @@ bool kc_app_handle_editor_pointer(KcApp *app, const KcPointerEvent *event,
     return false;
   if (event->phase == KC_POINTER_DOWN)
     app->editor_pointer_is_text = false;
-  int radius = clamp_int(app->brush_size * 3, 12, 72);
-  if (event->tool == KC_POINTER_ERASER || app->ink_tool != 0) {
+  int radius = KC_CARD_INK_SIZE * 3;
+  if (event->tool == KC_POINTER_ERASER) {
     if (!inside)
       return false;
-    bool pixel = app->ink_tool == 2;
-    bool changed =
-        (pixel ? kc_ink_erase_pixels(&app->editor_ink, event->x, event->y,
-                                     radius)
-               : kc_ink_erase_strokes(&app->editor_ink, event->x, event->y,
-                                       radius)) > 0;
+    bool changed = kc_ink_erase_strokes(&app->editor_ink, event->x, event->y,
+                                        radius) > 0;
     if (changed && dirty)
       *dirty = canvas;
     return changed;
@@ -962,8 +984,8 @@ bool kc_app_handle_editor_pointer(KcApp *app, const KcPointerEvent *event,
   if (event->phase == KC_POINTER_DOWN && inside) {
     app->editor_pointer_active =
         kc_ink_begin_stroke(&app->editor_ink, event->x, event->y, pressure,
-                            app->ink_color, app->brush_size, app->ink_style,
-                            (uint8_t)app->pressure_mode);
+                            KC_CARD_INK_COLOR, KC_CARD_INK_SIZE,
+                            KC_CARD_INK_STYLE, KC_CARD_INK_PRESSURE);
     app->editor_started_ms = event->timestamp_ms;
   } else if (event->phase == KC_POINTER_MOVE && app->editor_pointer_active) {
     uint64_t elapsed = event->timestamp_ms - app->editor_started_ms;
@@ -1071,11 +1093,23 @@ void kc_app_toggle_keyboard(KcApp *app) {
     app->keyboard_visible = !app->keyboard_visible;
 }
 
-void kc_app_cycle_keyboard_layout(KcApp *app) {
+void kc_app_set_keyboard_layout(KcApp *app, int layout) {
+  if (!app || layout < 0 || layout > 2)
+    return;
+  app->keyboard_layout = layout;
+  app->keyboard_layout_open = false;
+}
+
+void kc_app_open_keyboard_layout(KcApp *app) {
   if (app && (app->screen == KC_SCREEN_EDITOR ||
               app->screen == KC_SCREEN_NAME_ENTRY ||
               app->screen == KC_SCREEN_ATTEMPT_KEYBOARD))
-    app->keyboard_layout = (app->keyboard_layout + 1) % 3;
+    app->keyboard_layout_open = true;
+}
+
+void kc_app_close_keyboard_layout(KcApp *app) {
+  if (app)
+    app->keyboard_layout_open = false;
 }
 
 void kc_app_toggle_keyboard_shift(KcApp *app) {
@@ -1085,15 +1119,11 @@ void kc_app_toggle_keyboard_shift(KcApp *app) {
     app->keyboard_shift = !app->keyboard_shift;
 }
 
-void kc_app_set_attempt_mode(KcApp *app, int mode) {
-  if (!app || app->active_output >= app->output_count ||
-      (mode != 0 && mode != 1))
+void kc_app_open_attempt_keyboard(KcApp *app) {
+  if (!app || app->active_output >= app->output_count)
     return;
-  app->attempt_modes[app->active_output] = (uint8_t)mode;
-  if (mode == 1) {
-    app->keyboard_shift = false;
-    app->screen = KC_SCREEN_ATTEMPT_KEYBOARD;
-  }
+  app->keyboard_shift = false;
+  app->screen = KC_SCREEN_ATTEMPT_KEYBOARD;
 }
 
 void kc_app_clear_attempt(KcApp *app) {
@@ -1117,20 +1147,6 @@ bool kc_app_undo_ink(KcApp *app) {
 void kc_app_close_attempt_keyboard(KcApp *app) {
   if (app && app->screen == KC_SCREEN_ATTEMPT_KEYBOARD)
     app->screen = KC_SCREEN_REVIEW_QUESTION;
-}
-
-KcResult kc_app_open_ink_settings(KcApp *app) {
-  if (!app || (app->screen != KC_SCREEN_EDITOR &&
-               app->screen != KC_SCREEN_REVIEW_QUESTION))
-    return KC_ERR_ARGUMENT;
-  app->ink_settings_return_screen = app->screen;
-  app->screen = KC_SCREEN_INK_SETTINGS;
-  return KC_OK;
-}
-
-void kc_app_close_ink_settings(KcApp *app) {
-  if (app && app->screen == KC_SCREEN_INK_SETTINGS)
-    app->screen = app->ink_settings_return_screen;
 }
 
 void kc_app_open_layer_picker(KcApp *app, KcLayerTarget target) {
@@ -1344,6 +1360,10 @@ KcResult kc_app_submit_name(KcApp *app, int64_t now_ms) {
   if (result != KC_OK)
     return app_error(app, result);
   app->explore_has_next = next_count > 0;
+  result = kc_db_count_concepts(app->db, app->deck_id, NULL,
+                                &app->explore_total);
+  if (result != KC_OK)
+    return app_error(app, result);
   result = kc_db_get_cells(app->db, concept, app->cells, KC_APP_LAYERS,
                            &app->cell_count);
   if (result != KC_OK)
@@ -1484,50 +1504,10 @@ KcResult kc_app_edit_profile(KcApp *app) {
   return KC_OK;
 }
 
-KcResult kc_app_set_ink_tool(KcApp *app, int tool, int64_t now_ms) {
-  if (!app || tool < 0 || tool > 2)
-    return KC_ERR_ARGUMENT;
-  app->ink_tool = tool;
-  return save_ink_preferences(app, now_ms);
-}
-
-KcResult kc_app_set_ink_style(KcApp *app, int style, int64_t now_ms) {
-  if (!app || style < 0 || style > 4)
-    return KC_ERR_ARGUMENT;
-  app->ink_style = (uint8_t)style;
-  return save_ink_preferences(app, now_ms);
-}
-
-KcResult kc_app_set_ink_pressure(KcApp *app, int mode, int64_t now_ms) {
-  if (!app || mode < 0 || mode > 2)
-    return KC_ERR_ARGUMENT;
-  app->pressure_mode = mode;
-  return save_ink_preferences(app, now_ms);
-}
-
-KcResult kc_app_set_ink_color(KcApp *app, int color, int64_t now_ms) {
-  if (!app || color < 0 ||
-      (size_t)color >= sizeof(INK_PALETTE) / sizeof(INK_PALETTE[0]))
-    return KC_ERR_ARGUMENT;
-  app->ink_color_index = (uint8_t)color;
-  app->ink_color = INK_PALETTE[color];
-  return save_ink_preferences(app, now_ms);
-}
-
-KcResult kc_app_change_brush_size(KcApp *app, int delta, int64_t now_ms) {
-  if (!app || !delta)
-    return KC_ERR_ARGUMENT;
-  app->brush_size = (uint16_t)clamp_int(app->brush_size + delta, 1, 96);
-  return save_ink_preferences(app, now_ms);
-}
-
-size_t kc_app_ink_palette_count(void) {
-  return sizeof(INK_PALETTE) / sizeof(INK_PALETTE[0]);
-}
-
-uint32_t kc_app_ink_palette_color(size_t index) {
-  return index < kc_app_ink_palette_count() ? INK_PALETTE[index]
-                                             : INK_PALETTE[0];
+void kc_app_set_pre_reveal_confidence(KcApp *app, int confidence) {
+  if (app && app->screen == KC_SCREEN_REVIEW_QUESTION && confidence >= 0 &&
+      confidence <= 3)
+    app->pre_reveal_confidence = confidence;
 }
 
 void kc_app_change_session_limit(KcApp *app, int delta) {

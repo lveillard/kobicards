@@ -711,12 +711,22 @@ static void icon(Canvas *c, UiIcon value, int center_x, int center_y,
     circle(c, center_x, center_y + h / 2, 6, color);
     break;
   case ICON_EDIT:
-    round_rect(c, (KcRect){center_x - h, center_y - h, size, size}, 4, 3,
-               CARD, color);
-    line(c, center_x - h / 2, center_y + h / 2,
-         center_x + h / 2, center_y - h / 2, 5, color);
-    line(c, center_x - h / 2 - 2, center_y + h / 2 + 5,
-         center_x - h / 2 + 7, center_y + h / 2 + 2, 3, color);
+    /* Document + pencil: visually distinct from the freehand stylus tool. */
+    line(c, center_x - h, center_y - h, center_x + h / 3,
+         center_y - h, 4, color);
+    line(c, center_x - h, center_y - h, center_x - h,
+         center_y + h, 4, color);
+    line(c, center_x - h, center_y + h, center_x + h / 3,
+         center_y + h, 4, color);
+    line(c, center_x + h / 3, center_y - h, center_x + h / 3,
+         center_y - h / 3, 4, color);
+    line(c, center_x - h / 2, center_y - h / 3, center_x,
+         center_y - h / 3, 3, color);
+    line(c, center_x - h / 2, center_y, center_x - h / 8,
+         center_y, 3, color);
+    line(c, center_x - h / 8, center_y + h - 2, center_x + h,
+         center_y - h / 8, 6, color);
+    circle(c, center_x + h, center_y - h / 8, 4, color);
     break;
   case ICON_PEN:
     line(c, center_x - h, center_y + h, center_x + h, center_y - h, 7,
@@ -775,16 +785,26 @@ static void icon_button(Canvas *c, KcUiFrame *f, const char *id, KcRect r,
   add_control(f, id, r, action, value);
 }
 
-static void top(Canvas *c, KcUiFrame *f, const char *title, bool back) {
+static void top_action(Canvas *c, KcUiFrame *f, const char *title,
+                       KcAction navigation, bool centered) {
   fill(c, (KcRect){0, 0, c->width, 132}, CARD);
   fill(c, (KcRect){0, 130, c->width, 2}, INK);
-  if (back) {
+  if (navigation != KC_ACTION_NONE) {
     KcRect r = {22, 25, 82, 72};
     round_rect(c, r, 18, 0, WARM, WARM);
     icon(c, ICON_BACK, r.x + r.width / 2, r.y + r.height / 2, 30, INK);
-    add_control(f, "nav.back", r, KC_ACTION_BACK, 0);
+    add_control(f, navigation == KC_ACTION_PREVIOUS_CARD
+                       ? "review.previous"
+                       : "nav.back",
+                r, navigation, 0);
   }
-  draw_text(c, title, back ? 126 : 32, 82, 38, INK, false);
+  draw_text(c, title, centered ? c->width / 2
+                               : (navigation != KC_ACTION_NONE ? 126 : 32),
+            82, 38, INK, centered);
+}
+
+static void top(Canvas *c, KcUiFrame *f, const char *title, bool back) {
+  top_action(c, f, title, back ? KC_ACTION_BACK : KC_ACTION_NONE, false);
 }
 
 static const KcCellRow *cell_for(const KcApp *app, int64_t layer) {
@@ -870,17 +890,27 @@ static float label_size(KcFonts *fonts, const char *label, int width) {
   return size;
 }
 
-static void layer_tabs(Canvas *c, KcUiFrame *frame, const KcLayerRow *layers,
-                       size_t count, size_t active, int y, KcAction action,
-                       const char *id_prefix) {
+static void layer_tabs_status(Canvas *c, KcUiFrame *frame,
+                              const KcLayerRow *layers, size_t count,
+                              size_t active, int y, KcAction action,
+                              const char *id_prefix, const bool *completed) {
   if (!count)
     return;
   if (count > 6) {
     KcRect rect = {52, y, 1160, 78};
     round_rect(c, rect, 16, 3, CARD, INK);
     char label[224];
-    snprintf(label, sizeof(label), "%s   %u / %u   ›", layers[active].label,
-             (unsigned)(active + 1), (unsigned)count);
+    size_t completed_count = 0;
+    if (completed)
+      for (size_t i = 0; i < count; ++i)
+        completed_count += completed[i] ? 1U : 0U;
+    if (completed)
+      snprintf(label, sizeof(label), "%s   %u / %u   %u ANSWERED   ›",
+               layers[active].label, (unsigned)(active + 1), (unsigned)count,
+               (unsigned)completed_count);
+    else
+      snprintf(label, sizeof(label), "%s   %u / %u   ›", layers[active].label,
+               (unsigned)(active + 1), (unsigned)count);
     draw_text(c, label, rect.x + rect.width / 2, rect.y + 50, 27, INK, true);
     KcLayerTarget target = action == KC_ACTION_SELECT_INPUT
                                ? KC_LAYER_TARGET_INPUT
@@ -903,10 +933,23 @@ static void layer_tabs(Canvas *c, KcUiFrame *frame, const KcLayerRow *layers,
     draw_text(c, layers[index].label, rect.x + rect.width / 2, rect.y + 46,
               label_size(c->fonts, layers[index].label, rect.width), INK,
               true);
+    if (completed && completed[index] && rect.width >= 120) {
+      int badge_x = rect.x + rect.width - 24;
+      int badge_y = rect.y + 20;
+      circle(c, badge_x, badge_y, 15, INK);
+      icon(c, ICON_CHECK, badge_x, badge_y, 13, CARD);
+    }
     char id[64];
     snprintf(id, sizeof(id), "%s.%s", id_prefix, layers[index].layer_key);
     add_control(frame, id, rect, action, (int64_t)index);
   }
+}
+
+static void layer_tabs(Canvas *c, KcUiFrame *frame, const KcLayerRow *layers,
+                       size_t count, size_t active, int y, KcAction action,
+                       const char *id_prefix) {
+  layer_tabs_status(c, frame, layers, count, active, y, action, id_prefix,
+                    NULL);
 }
 
 static void cell_tabs(Canvas *c, KcUiFrame *frame, const KcCellRow *cells,
@@ -956,53 +999,15 @@ static void selector(Canvas *c, KcUiFrame *frame, const char *id, KcRect rect,
     add_control(frame, id, rect, action, value);
 }
 
-static void ink_toolbar(Canvas *c, KcUiFrame *frame, const KcApp *app, int y) {
-  static const char *tools[] = {"PEN", "STROKE ERASER", "PIXEL ERASER"};
-  static const char *styles[] = {"BALLPOINT", "FOUNTAIN", "CALLIGRAPHY",
-                                 "BRUSH", "HIGHLIGHT"};
-  static const char *pressure[] = {"FIXED", "PRESSURE SIZE", "PRESSURE TONE"};
-  for (int i = 0; i < 3; ++i) {
-    char id[32];
-    snprintf(id, sizeof(id), "ink.tool.%d", i);
-    selector(c, frame, id, (KcRect){52 + i * 250, y, 238, 64}, tools[i],
-             KC_ACTION_SET_INK_TOOL, i, app->ink_tool == i);
-  }
-  selector(c, frame, "ink.size.less", (KcRect){826, y, 82, 64}, "−",
-           KC_ACTION_CHANGE_BRUSH_SIZE, -1, false);
-  char size[16];
-  snprintf(size, sizeof(size), "%u", app->brush_size);
-  selector(c, frame, "ink.size", (KcRect){920, y, 186, 64}, size,
-           KC_ACTION_NONE, 0, true);
-  selector(c, frame, "ink.size.more", (KcRect){1118, y, 94, 64}, "+",
-           KC_ACTION_CHANGE_BRUSH_SIZE, 1, false);
-
-  for (int i = 0; i < 5; ++i) {
-    char id[32];
-    snprintf(id, sizeof(id), "ink.style.%d", i);
-    selector(c, frame, id, (KcRect){52 + i * 232, y + 76, 220, 64},
-             styles[i], KC_ACTION_SET_INK_STYLE, i, app->ink_style == i);
-  }
-
-  for (int i = 0; i < 3; ++i) {
-    char id[32];
-    snprintf(id, sizeof(id), "ink.pressure.%d", i);
-    selector(c, frame, id, (KcRect){52 + i * 213, y + 152, 205, 64},
-             pressure[i], KC_ACTION_SET_INK_PRESSURE, i,
-             app->pressure_mode == i);
-  }
-  size_t colors = kc_app_ink_palette_count();
-  int swatch = 45;
-  int gap = 5;
-  int start_x = 717;
-  for (size_t i = 0; i < colors; ++i) {
-    KcRect rect = {start_x + (int)i * (swatch + gap), y + 157, swatch, swatch};
-    fill(c, rect, kc_app_ink_palette_color(i));
-    border(c, rect, app->ink_color_index == i ? 5 : 2,
-           app->ink_color_index == i ? PURPLE : INK);
-    char id[32];
-    snprintf(id, sizeof(id), "ink.color.%u", (unsigned)i);
-    add_control(frame, id, rect, KC_ACTION_SET_INK_COLOR, (int64_t)i);
-  }
+static void choice(Canvas *c, KcUiFrame *frame, const char *id, KcRect rect,
+                   const char *label, KcAction action, int64_t value,
+                   bool selected) {
+  uint32_t background = selected ? INK : CARD;
+  uint32_t foreground = selected ? CARD : INK;
+  round_rect(c, rect, 16, selected ? 0 : 2, background, INK);
+  draw_text(c, label, rect.x + rect.width / 2,
+            rect.y + rect.height / 2 + 11, 27, foreground, true);
+  add_control(frame, id, rect, action, value);
 }
 
 static int encode_codepoint(int codepoint, char output[5]) {
@@ -1062,16 +1067,37 @@ static void keyboard(Canvas *c, KcUiFrame *frame, const KcApp *app, int y) {
     }
   }
   static const char *layout_names[] = {"LATIN", "GREEK", "KANA"};
-  selector(c, frame, "keyboard.layout", (KcRect){52, y + 270, 190, 76},
-           layout_names[layout], KC_ACTION_CYCLE_KEYBOARD, 0, true);
+  char layout_label[32];
+  snprintf(layout_label, sizeof(layout_label), "%s  ›", layout_names[layout]);
+  button(c, frame, "keyboard.layout", (KcRect){52, y + 270, 190, 76},
+         layout_label, KC_ACTION_OPEN_KEYBOARD_LAYOUT, 0, CARD);
   selector(c, frame, "keyboard.shift", (KcRect){254, y + 270, 190, 76}, "SHIFT",
            KC_ACTION_TOGGLE_KEYBOARD_SHIFT, 0, app->keyboard_shift);
-  selector(c, frame, "keyboard.space", (KcRect){456, y + 270, 350, 76}, "SPACE",
-           KC_ACTION_INSERT_CODEPOINT, ' ', false);
-  selector(c, frame, "keyboard.backspace", (KcRect){818, y + 270, 250, 76},
-           "BACKSPACE", KC_ACTION_BACKSPACE, 0, false);
-  selector(c, frame, "keyboard.hide", (KcRect){1080, y + 270, 132, 76}, "HIDE",
-           KC_ACTION_TOGGLE_KEYBOARD, 0, false);
+  button(c, frame, "keyboard.space", (KcRect){456, y + 270, 350, 76}, "SPACE",
+         KC_ACTION_INSERT_CODEPOINT, ' ', CARD);
+  button(c, frame, "keyboard.backspace", (KcRect){818, y + 270, 250, 76},
+         "BACKSPACE", KC_ACTION_BACKSPACE, 0, CARD);
+  button(c, frame, "keyboard.hide", (KcRect){1080, y + 270, 132, 76}, "HIDE",
+         KC_ACTION_TOGGLE_KEYBOARD, 0, CARD);
+}
+
+static void keyboard_layout_modal(Canvas *c, KcUiFrame *frame,
+                                  const KcApp *app) {
+  frame->control_count = 0;
+  fill(c, (KcRect){0, 0, c->width, c->height}, WARM);
+  KcRect dialog = {132, 390, 1000, 820};
+  round_rect(c, dialog, 32, 3, CARD, INK);
+  draw_text(c, "KEYBOARD LANGUAGE", c->width / 2, 500, 42, INK, true);
+  static const char *labels[] = {"LATIN", "GREEK", "KANA"};
+  for (int i = 0; i < 3; ++i) {
+    char id[32];
+    snprintf(id, sizeof(id), "keyboard.language.%d", i);
+    choice(c, frame, id, (KcRect){222, 570 + i * 150, 820, 108}, labels[i],
+           KC_ACTION_SET_KEYBOARD_LAYOUT, i, app->keyboard_layout == i);
+  }
+  button(c, frame, "keyboard.language.cancel",
+         (KcRect){352, 1050, 560, 94}, "CANCEL",
+         KC_ACTION_CLOSE_KEYBOARD_LAYOUT, 0, CARD);
 }
 
 bool kc_ui_render(const KcApp *app, uint32_t *pixels, int stride,
@@ -1201,7 +1227,20 @@ bool kc_ui_render(const KcApp *app, uint32_t *pixels, int stride,
            "SEARCH", KC_ACTION_SEARCH, 0, WARM);
     button_icon(&c, frame, "concept.new", (KcRect){1000, 25, 242, 72},
                 "NEW CARD", KC_ACTION_NEW_CONCEPT, 0, WARM, ICON_ADD);
-    int y = 165;
+    char range[96];
+    int first = app->explore_count ? app->explore_offset + 1 : 0;
+    int last = app->explore_offset + (int)app->explore_count;
+    snprintf(range, sizeof(range), "%d–%d OF %d", first, last,
+             app->explore_total);
+    draw_text(&c, range, 52, 176, 28, MUTED, false);
+    int page = app->explore_offset / KC_APP_PAGE + 1;
+    int pages = app->explore_total
+                    ? (app->explore_total + KC_APP_PAGE - 1) / KC_APP_PAGE
+                    : 1;
+    char page_label[48];
+    snprintf(page_label, sizeof(page_label), "PAGE %d / %d", page, pages);
+    draw_text(&c, page_label, 1212, 176, 28, MUTED, true);
+    int y = 205;
     for (size_t i = 0; i < app->explore_count; ++i, y += 158) {
       KcRect rect = {52, y, 1160, 128};
       round_rect(&c, rect, 22, 0, CARD, CARD);
@@ -1266,12 +1305,12 @@ bool kc_ui_render(const KcApp *app, uint32_t *pixels, int stride,
     }
   } else if (app->screen == KC_SCREEN_CARD_LAYOUT) {
     top(&c, frame, "CARD LAYOUT", true);
-    selector(&c, frame, "layout.focus", (KcRect){52, 170, 560, 82},
-             "ONE LAYER", KC_ACTION_TOGGLE_CARD_LAYOUT, 0,
-             !app->explore_stacked);
-    selector(&c, frame, "layout.stack", (KcRect){652, 170, 560, 82},
-             "STACKED", KC_ACTION_TOGGLE_CARD_LAYOUT, 1,
-             app->explore_stacked);
+    choice(&c, frame, "layout.focus", (KcRect){52, 170, 560, 82},
+           "ONE LAYER", KC_ACTION_TOGGLE_CARD_LAYOUT, 0,
+           !app->explore_stacked);
+    choice(&c, frame, "layout.stack", (KcRect){652, 170, 560, 82},
+           "STACKED", KC_ACTION_TOGGLE_CARD_LAYOUT, 1,
+           app->explore_stacked);
     draw_text(&c, "VISIBLE IN STACK", 52, 305, 28, MUTED, false);
     size_t start = (size_t)app->card_layout_offset;
     size_t end = start + 9U;
@@ -1439,22 +1478,22 @@ bool kc_ui_render(const KcApp *app, uint32_t *pixels, int stride,
     int session_label_y = mode_y + 125;
     int session_y = session_label_y + 35;
     draw_text(&c, "MODE", 52, mode_label_y, 28, MUTED, false);
-    selector(&c, frame, "session.mode.review", (KcRect){52, mode_y, 360, 72},
-             "REVIEW", KC_ACTION_SET_SESSION_MODE, KC_SESSION_REVIEW,
-             app->session_mode == KC_SESSION_REVIEW);
-    selector(&c, frame, "session.mode.practice", (KcRect){452, mode_y, 360, 72},
-             "PRACTICE", KC_ACTION_SET_SESSION_MODE, KC_SESSION_PRACTICE,
-             app->session_mode == KC_SESSION_PRACTICE);
-    selector(&c, frame, "session.mode.exam", (KcRect){852, mode_y, 360, 72},
-             "TEST", KC_ACTION_SET_SESSION_MODE, KC_SESSION_EXAM,
-             app->session_mode == KC_SESSION_EXAM);
+    choice(&c, frame, "session.mode.review", (KcRect){52, mode_y, 360, 72},
+           "REVIEW", KC_ACTION_SET_SESSION_MODE, KC_SESSION_REVIEW,
+           app->session_mode == KC_SESSION_REVIEW);
+    choice(&c, frame, "session.mode.practice", (KcRect){452, mode_y, 360, 72},
+           "PRACTICE", KC_ACTION_SET_SESSION_MODE, KC_SESSION_PRACTICE,
+           app->session_mode == KC_SESSION_PRACTICE);
+    choice(&c, frame, "session.mode.exam", (KcRect){852, mode_y, 360, 72},
+           "TEST", KC_ACTION_SET_SESSION_MODE, KC_SESSION_EXAM,
+           app->session_mode == KC_SESSION_EXAM);
     draw_text(&c, "SESSION", 52, session_label_y, 28, MUTED, false);
     selector(&c, frame, "session.less", (KcRect){52, session_y, 110, 72}, "−",
              KC_ACTION_CHANGE_SESSION_LIMIT, -5, false);
     char session_size[32];
     snprintf(session_size, sizeof(session_size), "%d CARDS", app->session_limit);
-    selector(&c, frame, "session.size", (KcRect){174, session_y, 250, 72},
-             session_size, KC_ACTION_NONE, 0, true);
+    round_rect(&c, (KcRect){174, session_y, 250, 72}, 16, 0, CARD, CARD);
+    draw_text(&c, session_size, 299, session_y + 47, 27, INK, true);
     selector(&c, frame, "session.more", (KcRect){436, session_y, 110, 72}, "+",
              KC_ACTION_CHANGE_SESSION_LIMIT, 5, false);
     selector(&c, frame, "session.new", (KcRect){582, session_y, 300, 72},
@@ -1470,52 +1509,52 @@ bool kc_ui_render(const KcApp *app, uint32_t *pixels, int stride,
                 start_label, KC_ACTION_START_REVIEW, 0, INK, ICON_STUDY);
   } else if (app->screen == KC_SCREEN_REVIEW_QUESTION ||
              app->screen == KC_SCREEN_REVIEW_ANSWER) {
-    top(&c, frame,
-        app->screen == KC_SCREEN_REVIEW_QUESTION ? "ACTIVE RECALL" : "CHECK",
-        app->screen == KC_SCREEN_REVIEW_ANSWER);
-    button_icon(&c, frame, "review.exit", (KcRect){1080, 25, 162, 72},
-                "EXIT", KC_ACTION_EXIT_SESSION, 0, WARM, ICON_EXIT);
-    if (app->screen == KC_SCREEN_REVIEW_QUESTION)
-      button_icon(&c, frame, "review.ink-tools", (KcRect){862, 25, 194, 72},
-                  "INK", KC_ACTION_OPEN_INK_SETTINGS, 0, WARM, ICON_PEN);
+    bool has_previous = false;
+    for (size_t i = 0; i < app->queue_index; ++i)
+      has_previous = has_previous || app->completed_history[i];
+    KcAction navigation = app->screen == KC_SCREEN_REVIEW_ANSWER
+                              ? KC_ACTION_BACK
+                          : has_previous ? KC_ACTION_PREVIOUS_CARD
+                                         : KC_ACTION_NONE;
+    top_action(&c, frame,
+               app->screen == KC_SCREEN_REVIEW_QUESTION ? "ACTIVE RECALL"
+                                                        : "CHECK",
+               navigation, true);
+    button(&c, frame, "review.exit", (KcRect){1052, 25, 190, 72},
+           "EXIT", KC_ACTION_EXIT_SESSION, 0, WARM);
     char progress[48];
     snprintf(progress, sizeof(progress), "%u / %u", (unsigned)(app->queue_index + 1),
              (unsigned)app->queue_count);
-    draw_text(&c, progress, 52, 155, 25, MUTED, false);
-    layer_tabs(&c, frame, app->inputs, app->input_count, app->active_input, 160,
-               KC_ACTION_SELECT_INPUT, "input");
-    const KcCellRow *prompt =
-        cell_for(app, app->inputs[app->active_input].layer_id);
-    cell_box(&c, 250, prompt,
-             ink_for(app, app->inputs[app->active_input].layer_id));
+    draw_text(&c, progress, 52, 176, 30, MUTED, false);
+    const KcCellRow *prompt = cell_for(
+        app, app->inputs[app->active_input].layer_id);
     if (app->screen == KC_SCREEN_REVIEW_ANSWER) {
-      icon_button(&c, frame, "review.edit", (KcRect){980, 25, 76, 72},
-                  ICON_EDIT, KC_ACTION_EDIT_LAYER, 0, PURPLE, INK);
+      KcRect review_card = {52, 210, 1160, 1030};
+      round_rect(&c, review_card, 28, 0, CARD, CARD);
+      draw_text(&c, "PROMPT", 82, 265, 28, MUTED, false);
+      layer_tabs(&c, frame, app->inputs, app->input_count, app->active_input,
+                 285, KC_ACTION_SELECT_INPUT, "input");
+      cell_box_height(&c, 375, 200, prompt,
+                      ink_for(app, app->inputs[app->active_input].layer_id));
+      draw_text(&c, "REVEALED ANSWER", 82, 635, 28, MUTED, false);
       layer_tabs(&c, frame, app->outputs, app->output_count, app->active_output,
-                 540, KC_ACTION_SELECT_OUTPUT, "output");
+                 655, KC_ACTION_SELECT_OUTPUT, "output");
       const KcCellRow *answer =
           cell_for(app, app->outputs[app->active_output].layer_id);
-      cell_box(&c, 630, answer,
-               ink_for(app, app->outputs[app->active_output].layer_id));
+      cell_box_height(&c, 745, 220, answer,
+                      ink_for(app, app->outputs[app->active_output].layer_id));
+      icon_button(&c, frame, "review.edit", (KcRect){1100, 755, 82, 72},
+                  ICON_EDIT, KC_ACTION_EDIT_LAYER, 0, WARM, INK);
       if (answer && answer->has_text && strlen(answer->text) > 160U)
-        button(&c, frame, "answer.read", (KcRect){1010, 650, 176, 60},
+        button(&c, frame, "answer.read", (KcRect){990, 765, 176, 60},
                "READ", KC_ACTION_OPEN_TEXT_READER, answer->layer_id, WARM);
-      draw_text(&c, "OTHER LAYERS", 52, 930, 28, MUTED, false);
-      icon_button(&c, frame, "review.edit.reference",
-                  (KcRect){1100, 900, 112, 64}, ICON_EDIT,
-                  KC_ACTION_EDIT_CELL, 0, WARM, INK);
-      cell_tabs(&c, frame, app->cells, app->cell_count, app->active_cell, 970);
+      draw_text(&c, "OTHER LAYERS", 82, 1015, 28, MUTED, false);
+      cell_tabs(&c, frame, app->cells, app->cell_count, app->active_cell, 1035);
       if (app->active_cell < app->cell_count)
-        cell_box_height(&c, 1060, 220, &app->cells[app->active_cell],
+        cell_box_height(&c, 1120, 95, &app->cells[app->active_cell],
                         &app->cell_ink[app->active_cell]);
-      if (app->active_cell < app->cell_count &&
-          app->cells[app->active_cell].has_text &&
-          strlen(app->cells[app->active_cell].text) > 160U)
-        button(&c, frame, "reference.read", (KcRect){1010, 1080, 176, 60},
-               "READ", KC_ACTION_OPEN_TEXT_READER,
-               app->cells[app->active_cell].layer_id, WARM);
-      draw_text(&c, "YOUR ATTEMPT", 52, 1320, 25, MUTED, false);
-      KcRect attempt_preview = {250, 1290, 962, 120};
+      draw_text(&c, "YOUR ATTEMPT", 52, 1300, 27, MUTED, false);
+      KcRect attempt_preview = {250, 1270, 962, 130};
       round_rect(&c, attempt_preview, 22, 2, CARD, HAIRLINE);
       draw_ink_fitted(&c, &app->attempts[app->active_output], attempt_preview);
       if (app->attempt_text[app->active_output][0])
@@ -1526,12 +1565,14 @@ bool kc_ui_render(const KcApp *app, uint32_t *pixels, int stride,
                                      attempt_preview.height - 48},
                             INK);
       if (!app->output_rated[app->active_output]) {
-        button(&c, frame, "rate.forgot", (KcRect){52, 1450, 356, 122},
+        button(&c, frame, "rate.forgot", (KcRect){52, 1450, 270, 122},
                "FORGOT", KC_ACTION_RATE_FORGOT, 0, RED);
-        button(&c, frame, "rate.effort", (KcRect){454, 1450, 356, 122},
-               "WITH EFFORT", KC_ACTION_RATE_EFFORT, 0, AMBER);
-        button(&c, frame, "rate.instant", (KcRect){856, 1450, 356, 122},
-               "INSTANT", KC_ACTION_RATE_INSTANT, 0, GREEN);
+        button(&c, frame, "rate.hard", (KcRect){342, 1450, 270, 122},
+               "HARD", KC_ACTION_RATE_HARD, 0, AMBER);
+        button(&c, frame, "rate.good", (KcRect){632, 1450, 270, 122},
+               "GOOD", KC_ACTION_RATE_GOOD, 0, BLUE);
+        button(&c, frame, "rate.easy", (KcRect){922, 1450, 270, 122},
+               "EASY", KC_ACTION_RATE_EASY, 0, GREEN);
       } else {
         draw_text(&c, "RATED", 52, 1525, 30, MUTED, false);
         for (size_t i = 0; i < app->output_count; ++i)
@@ -1543,39 +1584,61 @@ bool kc_ui_render(const KcApp *app, uint32_t *pixels, int stride,
           }
       }
     } else {
-      layer_tabs(&c, frame, app->outputs, app->output_count, app->active_output,
-                 585, KC_ACTION_SELECT_OUTPUT, "attempt");
-      draw_text(&c, "YOUR ANSWER", 52, 700, 28, MUTED, false);
+      bool attempt_complete[KC_APP_LAYERS] = {false};
+      size_t answered_count = 0;
+      for (size_t i = 0; i < app->output_count; ++i) {
+        attempt_complete[i] = kc_ink_has_content(&app->attempts[i]) ||
+                              app->attempt_text[i][0];
+        answered_count += attempt_complete[i] ? 1U : 0U;
+      }
+      layer_tabs(&c, frame, app->inputs, app->input_count, app->active_input,
+                 205, KC_ACTION_SELECT_INPUT, "input");
+      cell_box_height(&c, 295, 260, prompt,
+                      ink_for(app, app->inputs[app->active_input].layer_id));
+      layer_tabs_status(&c, frame, app->outputs, app->output_count,
+                        app->active_output, 585, KC_ACTION_SELECT_OUTPUT,
+                        "attempt", attempt_complete);
+      draw_text(&c, "YOUR ANSWER", c.width / 2, 695, 28, MUTED, true);
       KcRect attempt = {KC_ATTEMPT_X, KC_ATTEMPT_Y, KC_ATTEMPT_WIDTH,
                         KC_ATTEMPT_HEIGHT};
-      round_rect(&c, attempt, 22, 2, CARD, INK);
+      KcRect attempt_panel = {KC_ATTEMPT_X, KC_ATTEMPT_Y, KC_ATTEMPT_WIDTH,
+                              KC_ATTEMPT_HEIGHT + 120};
+      round_rect(&c, attempt_panel, 22, 2, CARD, INK);
       draw_ink(&c, &app->attempts[app->active_output], attempt, attempt);
       if (app->attempt_text[app->active_output][0])
         draw_wrapped_center(&c, app->attempt_text[app->active_output],
                             (KcRect){attempt.x + 32, attempt.y + 32,
                                      attempt.width - 64, attempt.height - 64},
                             INK);
-      KcRect tool_panel = {1058, 740, 154, 620};
-      round_rect(&c, tool_panel, 22, 0, CARD, CARD);
-      selector(&c, frame, "attempt.pen", (KcRect){1072, 760, 126, 260},
-               "PEN", KC_ACTION_SET_ATTEMPT_MODE, 0,
-               app->attempt_modes[app->active_output] == 0);
-      icon(&c, ICON_PEN, 1135, 830, 34, INK);
-      selector(&c, frame, "attempt.keyboard",
-               (KcRect){1072, 1040, 126, 260}, "KEYS",
-               KC_ACTION_SET_ATTEMPT_MODE, 1,
-               app->attempt_modes[app->active_output] == 1);
-      icon(&c, ICON_KEYBOARD, 1135, 1110, 36, INK);
-      bool has_attempt = kc_ink_has_content(&app->attempts[app->active_output]) ||
-                         app->attempt_text[app->active_output][0];
-      if (has_attempt)
-        button(&c, frame, "attempt.clear", (KcRect){1000, 670, 212, 52},
-               "CLEAR", KC_ACTION_CLEAR_ATTEMPT, 0, WARM);
-      if (kc_ink_has_content(&app->attempts[app->active_output]) &&
-          app->ink_tool == 0)
-        button(&c, frame, "attempt.undo", (KcRect){776, 670, 212, 52},
-               "UNDO", KC_ACTION_UNDO_INK, 0, WARM);
-      button_icon(&c, frame, "review.reveal", (KcRect){382, 1460, 500, 112},
+      fill(&c, (KcRect){52, 1100, 1160, 2}, HAIRLINE);
+      button(&c, frame, "attempt.clear", (KcRect){68, 1118, 216, 78},
+             "CLEAR", KC_ACTION_CLEAR_ATTEMPT, 0, WARM);
+      choice(&c, frame, "attempt.pen", (KcRect){296, 1118, 430, 78},
+             "PEN", KC_ACTION_USE_ATTEMPT_PEN, 0, true);
+      button_icon(&c, frame, "attempt.keyboard",
+                  (KcRect){738, 1118, 458, 78}, "KEYBOARD",
+                  KC_ACTION_OPEN_ATTEMPT_KEYBOARD, 0, CARD, ICON_KEYBOARD);
+      char answered[48];
+      if (app->output_count > 1)
+        snprintf(answered, sizeof(answered), "ANSWERED %u / %u",
+                 (unsigned)answered_count, (unsigned)app->output_count);
+      else
+        snprintf(answered, sizeof(answered), "%s",
+                 answered_count ? "ANSWERED" : "");
+      if (answered[0])
+        draw_text(&c, answered, c.width / 2, 1260, 25, INK, true);
+      draw_text(&c, "CONFIDENCE BEFORE REVEAL", c.width / 2, 1305, 28,
+                MUTED, true);
+      static const char *confidence[] = {"NO IDEA", "UNSURE", "LIKELY",
+                                         "CERTAIN"};
+      for (int i = 0; i < 4; ++i) {
+        char id[32];
+        snprintf(id, sizeof(id), "confidence.%d", i);
+        choice(&c, frame, id, (KcRect){52 + i * 290, 1330, 270, 78},
+               confidence[i], KC_ACTION_SET_PRE_REVEAL_CONFIDENCE, i,
+               app->pre_reveal_confidence == i);
+      }
+      button_icon(&c, frame, "review.reveal", (KcRect){382, 1450, 500, 122},
                   "REVEAL", KC_ACTION_REVEAL, 0, INK, ICON_CHECK);
     }
   } else if (app->screen == KC_SCREEN_ATTEMPT_KEYBOARD) {
@@ -1607,9 +1670,11 @@ bool kc_ui_render(const KcApp *app, uint32_t *pixels, int stride,
     button_icon(&c, frame, "editor.save", (KcRect){1068, 26, 164, 78},
                 "SAVE", KC_ACTION_SAVE_EDITOR, 0, INK, ICON_CHECK);
     static const char *editor_modes[] = {"TEXT", "STYLUS", "MIXED"};
-    selector(&c, frame, "editor.mode", (KcRect){52, 150, 300, 60},
-             editor_modes[app->editor_mode], KC_ACTION_CYCLE_EDITOR_MODE, 0,
-             true);
+    char mode_label[48];
+    snprintf(mode_label, sizeof(mode_label), "%s  ›",
+             editor_modes[app->editor_mode]);
+    button(&c, frame, "editor.mode", (KcRect){52, 150, 300, 60}, mode_label,
+           KC_ACTION_CYCLE_EDITOR_MODE, 0, CARD);
     if (app->editor_mode != KC_EDITOR_INK) {
       if (app->editor_mode == KC_EDITOR_MIXED) {
         selector(&c, frame, "editor.place-text", (KcRect){364, 150, 220, 60},
@@ -1621,11 +1686,11 @@ bool kc_ui_render(const KcApp *app, uint32_t *pixels, int stride,
                  KC_ACTION_TOGGLE_TEXT_ALIGNMENT, 0,
                  app->editor_text_centered);
       }
-      selector(&c, frame, "editor.keyboard",
-               (KcRect){app->editor_mode == KC_EDITOR_MIXED ? 888 : 364,
-                        150, 230, 60},
-               "KEYBOARD", KC_ACTION_TOGGLE_KEYBOARD, 0,
-               app->keyboard_visible);
+      button_icon(&c, frame, "editor.keyboard",
+                  (KcRect){app->editor_mode == KC_EDITOR_MIXED ? 888 : 364,
+                           150, 230, 60},
+                  "KEYBOARD", KC_ACTION_TOGGLE_KEYBOARD, 0, CARD,
+                  ICON_KEYBOARD);
       KcRect text_box = {52, 215, 1160,
                          app->editor_mode == KC_EDITOR_MIXED ? 100 : 180};
       round_rect(&c, text_box, 22, 2, CARD, HAIRLINE);
@@ -1640,19 +1705,8 @@ bool kc_ui_render(const KcApp *app, uint32_t *pixels, int stride,
           app->editor_text[0] ? INK : MUTED);
     }
     if (app->editor_mode != KC_EDITOR_TEXT) {
-      selector(&c, frame, "editor.draw", (KcRect){52, 340, 230, 82},
-               "DRAW", KC_ACTION_SET_INK_TOOL, 0, app->ink_tool == 0);
-      selector(&c, frame, "editor.stroke-eraser",
-               (KcRect){294, 340, 276, 82}, "ERASE STROKE",
-               KC_ACTION_SET_INK_TOOL, 1, app->ink_tool == 1);
-      selector(&c, frame, "editor.pixel-eraser",
-               (KcRect){582, 340, 266, 82}, "ERASE PIXEL",
-               KC_ACTION_SET_INK_TOOL, 2, app->ink_tool == 2);
-      button(&c, frame, "editor.undo", (KcRect){860, 340, 160, 82}, "UNDO",
+      button(&c, frame, "editor.undo", (KcRect){1032, 370, 180, 70}, "UNDO",
              KC_ACTION_UNDO_INK, 0, WARM);
-      button_icon(&c, frame, "editor.ink-tools",
-                  (KcRect){1032, 340, 180, 82}, "TOOLS",
-                  KC_ACTION_OPEN_INK_SETTINGS, 0, INK, ICON_PEN);
       KcRect editor_canvas = {KC_EDITOR_X, KC_EDITOR_Y, KC_EDITOR_WIDTH,
                               app->keyboard_visible ? 400 : KC_EDITOR_HEIGHT};
       round_rect(&c, editor_canvas, 22, 2, CARD, HAIRLINE);
@@ -1668,16 +1722,6 @@ bool kc_ui_render(const KcApp *app, uint32_t *pixels, int stride,
     }
     if (app->keyboard_visible && app->editor_mode != KC_EDITOR_INK)
       keyboard(&c, frame, app, 1090);
-  } else if (app->screen == KC_SCREEN_INK_SETTINGS) {
-    top(&c, frame, "INK TOOLS", true);
-    ink_toolbar(&c, frame, app, 210);
-    KcRect preview = {52, 520, 1160, 500};
-    round_rect(&c, preview, 24, 0, CARD, CARD);
-    draw_text(&c, "STYLE PREVIEW", 80, 580, 28, MUTED, false);
-    uint32_t color = kc_app_ink_palette_color(app->ink_color_index);
-    line(&c, 180, 780, 1080, 720, app->brush_size, color);
-    button_icon(&c, frame, "ink.done", (KcRect){90, 1450, 1084, 126},
-                "DONE", KC_ACTION_CLOSE_INK_SETTINGS, 0, INK, ICON_CHECK);
   } else if (app->screen == KC_SCREEN_LAYER_PICKER) {
     top(&c, frame, "CHOOSE LAYER", true);
     const KcLayerRow *layers = app->layer_picker_target == KC_LAYER_TARGET_INPUT
@@ -1708,8 +1752,8 @@ bool kc_ui_render(const KcApp *app, uint32_t *pixels, int stride,
                               : layers[i].label;
       char id[64];
       snprintf(id, sizeof(id), "picker.layer.%u", (unsigned)i);
-      selector(&c, frame, id, (KcRect){52, y, 1160, 88}, label, choose,
-               (int64_t)i, i == active);
+      choice(&c, frame, id, (KcRect){52, y, 1160, 88}, label, choose,
+             (int64_t)i, i == active);
     }
     if (start > 0)
       button(&c, frame, "picker.previous", (KcRect){52, 1480, 300, 90},
@@ -1734,26 +1778,38 @@ bool kc_ui_render(const KcApp *app, uint32_t *pixels, int stride,
              KC_ACTION_UNDO, 0, CARD);
   } else if (app->screen == KC_SCREEN_CONFIRM) {
     fill(&c, (KcRect){0, 0, c.width, c.height}, WARM);
-    KcRect dialog = {132, 470, 1000, 650};
-    round_rect(&c, dialog, 32, 3, CARD, INK);
     const bool session = app->confirmation == KC_CONFIRM_EXIT_SESSION;
-    draw_text(&c, session ? "EXIT THIS SESSION?" : "EXIT KOBICARDS?",
-              c.width / 2, 620, 44, INK, true);
-    draw_wrapped_center(
-        &c,
-        session ? "YOUR CURRENT ATTEMPTS WILL BE DISCARDED."
-                : "YOU WILL RETURN TO THE KOBO HOME SCREEN.",
-        (KcRect){210, 690, 844, 170}, MUTED);
-    button(&c, frame, "confirm.cancel", (KcRect){210, 920, 370, 110},
-           "CANCEL", KC_ACTION_CANCEL_CONFIRMATION, 0, CARD);
-    button(&c, frame, "confirm.accept", (KcRect){684, 920, 370, 110},
-           session ? "EXIT SESSION" : "EXIT APP", KC_ACTION_CONFIRM, 0, RED);
+    if (session) {
+      KcRect dialog = {132, 320, 1000, 1040};
+      round_rect(&c, dialog, 32, 3, CARD, INK);
+      draw_text(&c, "LEAVE THIS SESSION", c.width / 2, 455, 44, INK, true);
+      button(&c, frame, "confirm.cancel", (KcRect){252, 570, 760, 110},
+             "CONTINUE STUDYING", KC_ACTION_CANCEL_CONFIRMATION, 0, CARD);
+      button(&c, frame, "confirm.session.setup", (KcRect){252, 720, 760, 110},
+             "REVIEW SETUP", KC_ACTION_EXIT_SESSION_TO_SETUP, 0, WARM);
+      button(&c, frame, "confirm.session.home", (KcRect){252, 870, 760, 110},
+             "MAIN MENU", KC_ACTION_EXIT_SESSION_TO_HOME, 0, WARM);
+      button(&c, frame, "confirm.session.app", (KcRect){252, 1020, 760, 110},
+             "EXIT APP", KC_ACTION_EXIT_SESSION_TO_APP, 0, RED);
+    } else {
+      KcRect dialog = {132, 470, 1000, 650};
+      round_rect(&c, dialog, 32, 3, CARD, INK);
+      draw_text(&c, "EXIT KOBICARDS?", c.width / 2, 620, 44, INK, true);
+      draw_wrapped_center(&c, "YOU WILL RETURN TO THE KOBO HOME SCREEN.",
+                          (KcRect){210, 690, 844, 170}, MUTED);
+      button(&c, frame, "confirm.cancel", (KcRect){210, 920, 370, 110},
+             "CANCEL", KC_ACTION_CANCEL_CONFIRMATION, 0, CARD);
+      button(&c, frame, "confirm.accept", (KcRect){684, 920, 370, 110},
+             "EXIT APP", KC_ACTION_CONFIRM, 0, RED);
+    }
   } else {
     top(&c, frame, "UNABLE TO OPEN", false);
     button(&c, frame, "error.exit", (KcRect){1068, 26, 164, 78}, "EXIT",
            KC_ACTION_EXIT, 0, CARD);
     draw_text(&c, app->error, c.width / 2, 600, 34, RED, true);
   }
+  if (app->keyboard_layout_open)
+    keyboard_layout_modal(&c, frame, app);
   frame->refresh = (KcRefreshRequest){{0, 0, KC_SCREEN_WIDTH, KC_SCREEN_HEIGHT},
                                       KC_REFRESH_FULL_COLOR,
                                       false,
@@ -1863,22 +1919,12 @@ KcRefreshRequest kc_ui_refresh_after(const KcApp *app, KcScreen previous,
     return request;
   }
   switch (action) {
-  case KC_ACTION_SET_INK_COLOR:
-    request.region = (KcRect){32, 180, 1200, 880};
-    request.mode = KC_REFRESH_FULL_COLOR;
-    request.wait = true;
-    break;
-  case KC_ACTION_SET_INK_TOOL:
-  case KC_ACTION_SET_INK_STYLE:
-  case KC_ACTION_SET_INK_PRESSURE:
-  case KC_ACTION_CHANGE_BRUSH_SIZE:
-    request.region = (KcRect){32, 170, 1200, 900};
-    break;
   case KC_ACTION_CHANGE_SESSION_LIMIT:
   case KC_ACTION_SET_SESSION_MODE:
   case KC_ACTION_TOGGLE_INCLUDE_NEW:
   case KC_ACTION_TOGGLE_SHUFFLE:
-    request.region = (KcRect){36, 1060, 1192, 200};
+    request.region = (KcRect){0, 132, KC_SCREEN_WIDTH,
+                              KC_SCREEN_HEIGHT - 132};
     break;
   case KC_ACTION_INSERT_CODEPOINT:
   case KC_ACTION_BACKSPACE:
@@ -1889,10 +1935,16 @@ KcRefreshRequest kc_ui_refresh_after(const KcApp *app, KcScreen previous,
                          : (KcRect){36, 140, 1192, 280};
     break;
   case KC_ACTION_TOGGLE_KEYBOARD_SHIFT:
-  case KC_ACTION_CYCLE_KEYBOARD:
     request.region = app->screen == KC_SCREEN_ATTEMPT_KEYBOARD
                          ? (KcRect){36, 520, 1192, 440}
                          : (KcRect){36, 1050, 1192, 450};
+    break;
+  case KC_ACTION_OPEN_KEYBOARD_LAYOUT:
+  case KC_ACTION_CLOSE_KEYBOARD_LAYOUT:
+  case KC_ACTION_SET_KEYBOARD_LAYOUT:
+    request.region = (KcRect){0, 0, KC_SCREEN_WIDTH, KC_SCREEN_HEIGHT};
+    request.flash = true;
+    request.wait = true;
     break;
   default:
     request.region = (KcRect){0, 132, KC_SCREEN_WIDTH,
@@ -1960,8 +2012,10 @@ KcResult kc_ui_activate(KcApp *app, const KcControl *c, int64_t now, int day) {
   case KC_ACTION_PAGE_TEXT:
     kc_app_page_text(app, (int)c->value);
     return KC_OK;
-  case KC_ACTION_SET_ATTEMPT_MODE:
-    kc_app_set_attempt_mode(app, (int)c->value);
+  case KC_ACTION_OPEN_ATTEMPT_KEYBOARD:
+    kc_app_open_attempt_keyboard(app);
+    return KC_OK;
+  case KC_ACTION_USE_ATTEMPT_PEN:
     return KC_OK;
   case KC_ACTION_CLEAR_ATTEMPT:
     kc_app_clear_attempt(app);
@@ -1971,11 +2025,6 @@ KcResult kc_ui_activate(KcApp *app, const KcControl *c, int64_t now, int day) {
     return KC_OK;
   case KC_ACTION_USE_ATTEMPT_TEXT:
     kc_app_close_attempt_keyboard(app);
-    return KC_OK;
-  case KC_ACTION_OPEN_INK_SETTINGS:
-    return kc_app_open_ink_settings(app);
-  case KC_ACTION_CLOSE_INK_SETTINGS:
-    kc_app_close_ink_settings(app);
     return KC_OK;
   case KC_ACTION_OPEN_STUDY:
     return kc_app_open_study(app);
@@ -2025,10 +2074,17 @@ KcResult kc_ui_activate(KcApp *app, const KcControl *c, int64_t now, int day) {
     return KC_OK;
   case KC_ACTION_RATE_FORGOT:
     return kc_app_rate(app, KC_RATING_FORGOT, now, day);
-  case KC_ACTION_RATE_EFFORT:
-    return kc_app_rate(app, KC_RATING_EFFORT, now, day);
-  case KC_ACTION_RATE_INSTANT:
-    return kc_app_rate(app, KC_RATING_INSTANT, now, day);
+  case KC_ACTION_RATE_HARD:
+    return kc_app_rate(app, KC_RATING_HARD, now, day);
+  case KC_ACTION_RATE_GOOD:
+    return kc_app_rate(app, KC_RATING_GOOD, now, day);
+  case KC_ACTION_RATE_EASY:
+    return kc_app_rate(app, KC_RATING_EASY, now, day);
+  case KC_ACTION_SET_PRE_REVEAL_CONFIDENCE:
+    kc_app_set_pre_reveal_confidence(app, (int)c->value);
+    return KC_OK;
+  case KC_ACTION_PREVIOUS_CARD:
+    return kc_app_previous_card(app, now);
   case KC_ACTION_BACK:
     kc_app_back(app);
     return KC_OK;
@@ -2076,16 +2132,6 @@ KcResult kc_ui_activate(KcApp *app, const KcControl *c, int64_t now, int day) {
   case KC_ACTION_CANCEL_EDITOR:
     kc_app_cancel_editor(app);
     return KC_OK;
-  case KC_ACTION_SET_INK_TOOL:
-    return kc_app_set_ink_tool(app, (int)c->value, now);
-  case KC_ACTION_SET_INK_STYLE:
-    return kc_app_set_ink_style(app, (int)c->value, now);
-  case KC_ACTION_SET_INK_PRESSURE:
-    return kc_app_set_ink_pressure(app, (int)c->value, now);
-  case KC_ACTION_SET_INK_COLOR:
-    return kc_app_set_ink_color(app, (int)c->value, now);
-  case KC_ACTION_CHANGE_BRUSH_SIZE:
-    return kc_app_change_brush_size(app, (int)c->value, now);
   case KC_ACTION_CHANGE_SESSION_LIMIT:
     kc_app_change_session_limit(app, (int)c->value);
     return KC_OK;
@@ -2110,14 +2156,29 @@ KcResult kc_ui_activate(KcApp *app, const KcControl *c, int64_t now, int day) {
   case KC_ACTION_CANCEL_CONFIRMATION:
     kc_app_cancel_confirmation(app);
     return KC_OK;
+  case KC_ACTION_EXIT_SESSION_TO_SETUP:
+    kc_app_confirm_session_exit(app, KC_SESSION_EXIT_SETUP);
+    return KC_OK;
+  case KC_ACTION_EXIT_SESSION_TO_HOME:
+    kc_app_confirm_session_exit(app, KC_SESSION_EXIT_HOME);
+    return KC_OK;
+  case KC_ACTION_EXIT_SESSION_TO_APP:
+    kc_app_confirm_session_exit(app, KC_SESSION_EXIT_APP);
+    return KC_OK;
   case KC_ACTION_TOGGLE_KEYBOARD:
     if (app->screen == KC_SCREEN_ATTEMPT_KEYBOARD)
       kc_app_close_attempt_keyboard(app);
     else
       kc_app_toggle_keyboard(app);
     return KC_OK;
-  case KC_ACTION_CYCLE_KEYBOARD:
-    kc_app_cycle_keyboard_layout(app);
+  case KC_ACTION_OPEN_KEYBOARD_LAYOUT:
+    kc_app_open_keyboard_layout(app);
+    return KC_OK;
+  case KC_ACTION_CLOSE_KEYBOARD_LAYOUT:
+    kc_app_close_keyboard_layout(app);
+    return KC_OK;
+  case KC_ACTION_SET_KEYBOARD_LAYOUT:
+    kc_app_set_keyboard_layout(app, (int)c->value);
     return KC_OK;
   case KC_ACTION_TOGGLE_KEYBOARD_SHIFT:
     kc_app_toggle_keyboard_shift(app);
