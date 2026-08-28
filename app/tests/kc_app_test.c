@@ -1,4 +1,5 @@
 #include "kc_app.h"
+#include "kc_keyboard.h"
 #include "sqlite3.h"
 
 #include <stdio.h>
@@ -80,6 +81,13 @@ int main(void) {
   CHECK(app.screen == KC_SCREEN_REVIEW_QUESTION && app.queue_count == 1);
   kc_app_open_attempt_keyboard(&app);
   CHECK(app.screen == KC_SCREEN_ATTEMPT_KEYBOARD);
+  kc_app_set_keyboard_layout(&app, KC_KEYBOARD_HIRAGANA);
+  CHECK(app.keyboard_layout == KC_KEYBOARD_HIRAGANA &&
+        kc_keyboard_page_count(app.keyboard_layout) == 4);
+  kc_app_cycle_keyboard_page(&app);
+  CHECK(app.keyboard_page == 1 &&
+        kc_keyboard_codepoint(app.keyboard_layout, app.keyboard_page, false,
+                              0) == 0x307e);
   CHECK(kc_app_editor_insert_text(&app, "typed recall"));
   kc_app_close_attempt_keyboard(&app);
   CHECK(app.screen == KC_SCREEN_REVIEW_QUESTION &&

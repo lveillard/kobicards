@@ -3,6 +3,7 @@
 #include "stb_truetype.h"
 
 #include "kc_ui.h"
+#include "kc_keyboard.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -1030,33 +1031,16 @@ static int encode_codepoint(int codepoint, char output[5]) {
 }
 
 static void keyboard(Canvas *c, KcUiFrame *frame, const KcApp *app, int y) {
-  static const int keys[3][30] = {
-      {'Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P',
-       'A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L', 0x00d1,
-       'Z', 'X', 'C', 'V', 'B', 'N', 'M', 0x00c1, 0x00c9, 0x00cd},
-      {0x0391, 0x0392, 0x0393, 0x0394, 0x0395, 0x0396, 0x0397, 0x0398,
-       0x0399, 0x039a, 0x039b, 0x039c, 0x039d, 0x039e, 0x039f, 0x03a0,
-       0x03a1, 0x03a3, 0x03a4, 0x03a5, 0x03a6, 0x03a7, 0x03a8, 0x03a9,
-       0x03ac, 0x03ad, 0x03ae, 0x03af, 0x03cc, 0x03ce},
-      {0x3042, 0x3044, 0x3046, 0x3048, 0x304a, 0x304b, 0x304d, 0x304f,
-       0x3051, 0x3053, 0x3055, 0x3057, 0x3059, 0x305b, 0x305d, 0x305f,
-       0x3061, 0x3064, 0x3066, 0x3068, 0x306a, 0x306b, 0x306c, 0x306d,
-       0x306e, 0x306f, 0x3072, 0x3075, 0x3078, 0x307b},
-  };
   int layout = app->keyboard_layout;
+  const KcKeyboardLayout *layout_data = kc_keyboard_layout(layout);
+  const KcKeyboardPage *page = kc_keyboard_page(layout, app->keyboard_page);
+  if (!layout_data || !page)
+    return;
   for (int row = 0; row < 3; ++row) {
     for (int column = 0; column < 10; ++column) {
-      int codepoint = keys[layout][row * 10 + column];
-      if (!app->keyboard_shift) {
-        if (codepoint >= 'A' && codepoint <= 'Z')
-          codepoint += 'a' - 'A';
-        else if (codepoint == 0x00d1 || codepoint == 0x00c1 ||
-                 codepoint == 0x00c9 || codepoint == 0x00cd)
-          codepoint += 0x20;
-        else if ((codepoint >= 0x0391 && codepoint <= 0x03a1) ||
-                 (codepoint >= 0x03a3 && codepoint <= 0x03ab))
-          codepoint += 0x20;
-      }
+      size_t key = (size_t)(row * 10 + column);
+      int codepoint = kc_keyboard_codepoint(
+          layout, app->keyboard_page, app->keyboard_shift, key);
       char label[5];
       encode_codepoint(codepoint, label);
       char id[32];
@@ -1066,18 +1050,29 @@ static void keyboard(Canvas *c, KcUiFrame *frame, const KcApp *app, int y) {
                KC_ACTION_INSERT_CODEPOINT, codepoint, false);
     }
   }
-  static const char *layout_names[] = {"LATIN", "GREEK", "KANA"};
   char layout_label[32];
-  snprintf(layout_label, sizeof(layout_label), "%s  ›", layout_names[layout]);
-  button(c, frame, "keyboard.layout", (KcRect){52, y + 270, 190, 76},
+  snprintf(layout_label, sizeof(layout_label), "%s  ›", layout_data->label);
+  button(c, frame, "keyboard.layout", (KcRect){52, y + 270, 184, 76},
          layout_label, KC_ACTION_OPEN_KEYBOARD_LAYOUT, 0, CARD);
-  selector(c, frame, "keyboard.shift", (KcRect){254, y + 270, 190, 76}, "SHIFT",
-           KC_ACTION_TOGGLE_KEYBOARD_SHIFT, 0, app->keyboard_shift);
-  button(c, frame, "keyboard.space", (KcRect){456, y + 270, 350, 76}, "SPACE",
+  char page_label[32];
+  snprintf(page_label, sizeof(page_label), "%s  %d/%d", page->label,
+           app->keyboard_page + 1, (int)layout_data->page_count);
+  button(c, frame, "keyboard.page", (KcRect){246, y + 270, 190, 76},
+         page_label, KC_ACTION_CYCLE_KEYBOARD_PAGE, 0, CARD);
+  KcRect shift = {446, y + 270, 150, 76};
+  if (page->shiftable) {
+    selector(c, frame, "keyboard.shift", shift, "SHIFT",
+             KC_ACTION_TOGGLE_KEYBOARD_SHIFT, 0, app->keyboard_shift);
+  } else {
+    round_rect(c, shift, 16, 2, PAPER, HAIRLINE);
+    draw_text(c, "SHIFT", shift.x + shift.width / 2,
+              shift.y + shift.height / 2 + 10, 24, MUTED, true);
+  }
+  button(c, frame, "keyboard.space", (KcRect){606, y + 270, 210, 76}, "SPACE",
          KC_ACTION_INSERT_CODEPOINT, ' ', CARD);
-  button(c, frame, "keyboard.backspace", (KcRect){818, y + 270, 250, 76},
+  button(c, frame, "keyboard.backspace", (KcRect){826, y + 270, 246, 76},
          "BACKSPACE", KC_ACTION_BACKSPACE, 0, CARD);
-  button(c, frame, "keyboard.hide", (KcRect){1080, y + 270, 132, 76}, "HIDE",
+  button(c, frame, "keyboard.hide", (KcRect){1082, y + 270, 130, 76}, "HIDE",
          KC_ACTION_TOGGLE_KEYBOARD, 0, CARD);
 }
 
@@ -1085,18 +1080,21 @@ static void keyboard_layout_modal(Canvas *c, KcUiFrame *frame,
                                   const KcApp *app) {
   frame->control_count = 0;
   fill(c, (KcRect){0, 0, c->width, c->height}, WARM);
-  KcRect dialog = {132, 390, 1000, 820};
+  KcRect dialog = {132, 325, 1000, 1010};
   round_rect(c, dialog, 32, 3, CARD, INK);
-  draw_text(c, "KEYBOARD LANGUAGE", c->width / 2, 500, 42, INK, true);
-  static const char *labels[] = {"LATIN", "GREEK", "KANA"};
-  for (int i = 0; i < 3; ++i) {
+  draw_text(c, "KEYBOARD LANGUAGE", c->width / 2, 430, 42, INK, true);
+  for (int i = 0; i < KC_KEYBOARD_LAYOUT_COUNT; ++i) {
+    const KcKeyboardLayout *layout = kc_keyboard_layout(i);
     char id[32];
     snprintf(id, sizeof(id), "keyboard.language.%d", i);
-    choice(c, frame, id, (KcRect){222, 570 + i * 150, 820, 108}, labels[i],
+    char label[48];
+    snprintf(label, sizeof(label), "%s  ·  %s", layout->label,
+             layout->language);
+    choice(c, frame, id, (KcRect){222, 500 + i * 150, 820, 108}, label,
            KC_ACTION_SET_KEYBOARD_LAYOUT, i, app->keyboard_layout == i);
   }
   button(c, frame, "keyboard.language.cancel",
-         (KcRect){352, 1050, 560, 94}, "CANCEL",
+         (KcRect){352, 1145, 560, 94}, "CANCEL",
          KC_ACTION_CLOSE_KEYBOARD_LAYOUT, 0, CARD);
 }
 
@@ -1935,6 +1933,7 @@ KcRefreshRequest kc_ui_refresh_after(const KcApp *app, KcScreen previous,
                          : (KcRect){36, 140, 1192, 280};
     break;
   case KC_ACTION_TOGGLE_KEYBOARD_SHIFT:
+  case KC_ACTION_CYCLE_KEYBOARD_PAGE:
     request.region = app->screen == KC_SCREEN_ATTEMPT_KEYBOARD
                          ? (KcRect){36, 520, 1192, 440}
                          : (KcRect){36, 1050, 1192, 450};
@@ -2179,6 +2178,9 @@ KcResult kc_ui_activate(KcApp *app, const KcControl *c, int64_t now, int day) {
     return KC_OK;
   case KC_ACTION_SET_KEYBOARD_LAYOUT:
     kc_app_set_keyboard_layout(app, (int)c->value);
+    return KC_OK;
+  case KC_ACTION_CYCLE_KEYBOARD_PAGE:
+    kc_app_cycle_keyboard_page(app);
     return KC_OK;
   case KC_ACTION_TOGGLE_KEYBOARD_SHIFT:
     kc_app_toggle_keyboard_shift(app);

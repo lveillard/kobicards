@@ -1,4 +1,5 @@
 #include "kc_app.h"
+#include "kc_keyboard.h"
 #include "kc_scene.h"
 
 #include <stdio.h>
@@ -1094,10 +1095,22 @@ void kc_app_toggle_keyboard(KcApp *app) {
 }
 
 void kc_app_set_keyboard_layout(KcApp *app, int layout) {
-  if (!app || layout < 0 || layout > 2)
+  if (!app || !kc_keyboard_layout(layout))
     return;
   app->keyboard_layout = layout;
+  app->keyboard_page = 0;
+  app->keyboard_shift = false;
   app->keyboard_layout_open = false;
+}
+
+void kc_app_cycle_keyboard_page(KcApp *app) {
+  if (!app)
+    return;
+  size_t count = kc_keyboard_page_count(app->keyboard_layout);
+  if (!count)
+    return;
+  app->keyboard_page = (app->keyboard_page + 1) % (int)count;
+  app->keyboard_shift = false;
 }
 
 void kc_app_open_keyboard_layout(KcApp *app) {

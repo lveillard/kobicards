@@ -44,6 +44,13 @@ if(BUILD_TESTING)
     target_link_libraries(kc_ink_test PRIVATE kc_core)
     add_test(NAME kc_ink_test COMMAND kc_ink_test)
 
+    add_executable(kc_keyboard_test
+        app/src/kc_keyboard.c
+        app/tests/kc_keyboard_test.c
+    )
+    target_include_directories(kc_keyboard_test PRIVATE app/include)
+    add_test(NAME kc_keyboard_test COMMAND kc_keyboard_test)
+
     add_executable(kc_panel_test
         simulator/src/kc_panel.c
         simulator/tests/kc_panel_test.c
@@ -53,6 +60,7 @@ if(BUILD_TESTING)
 
     add_executable(kc_app_test
         app/src/kc_app.c
+        app/src/kc_keyboard.c
         app/tests/kc_app_test.c
     )
     target_include_directories(kc_app_test PRIVATE app/include)
@@ -61,6 +69,7 @@ if(BUILD_TESTING)
 
     add_executable(kc_ui_test
         app/src/kc_app.c
+        app/src/kc_keyboard.c
         app/src/kc_ui.c
         simulator/src/kc_panel.c
         simulator/tests/kc_ui_test.c
@@ -90,6 +99,7 @@ endif()
 
 add_executable(kc_render_preview
     app/src/kc_app.c
+    app/src/kc_keyboard.c
     app/src/kc_ui.c
     tools/render_preview.c
 )
@@ -109,6 +119,7 @@ if(KC_BUILD_SIMULATOR)
     FetchContent_MakeAvailable(SDL3)
     add_executable(kobicards-simulator
         app/src/kc_app.c
+        app/src/kc_keyboard.c
         app/src/kc_ui.c
         simulator/src/kc_panel.c
         simulator/src/main.c
@@ -124,6 +135,7 @@ if(KC_BUILD_KOBO)
     endif()
     add_executable(kobicards
         app/src/kc_app.c
+        app/src/kc_keyboard.c
         app/src/kc_ui.c
         app/platform/kobo/kobo_main.c
     )

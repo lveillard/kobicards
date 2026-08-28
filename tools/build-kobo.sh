@@ -27,7 +27,8 @@ fi
   "$REPO/third_party/sqlite/sqlite3.c" \
   "$REPO/core/src/kc_db.c" "$REPO/core/src/kc_ink.c" \
   "$REPO/core/src/kc_scene.c" "$REPO/core/src/kc_scheduler.c" \
-  "$REPO/app/src/kc_app.c" "$REPO/app/src/kc_ui.c" \
+  "$REPO/app/src/kc_app.c" "$REPO/app/src/kc_keyboard.c" \
+  "$REPO/app/src/kc_ui.c" \
   "$REPO/app/platform/kobo/kobo_main.c" -lrt -lm
 "$STRIP" "$OUT"
 "$READELF" -h "$OUT" | grep -E 'Class:|Data:|Machine:|Type:'

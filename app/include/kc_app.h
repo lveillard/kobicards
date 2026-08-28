@@ -169,6 +169,7 @@ typedef struct {
   bool keyboard_visible;
   bool keyboard_layout_open;
   int keyboard_layout;
+  int keyboard_page;
   bool keyboard_shift;
   KcNameTask name_task;
   KcScreen name_return_screen;
@@ -239,6 +240,7 @@ void kc_app_open_layer_picker(KcApp *app, KcLayerTarget target);
 void kc_app_close_layer_picker(KcApp *app);
 void kc_app_toggle_keyboard(KcApp *app);
 void kc_app_set_keyboard_layout(KcApp *app, int layout);
+void kc_app_cycle_keyboard_page(KcApp *app);
 void kc_app_open_keyboard_layout(KcApp *app);
 void kc_app_close_keyboard_layout(KcApp *app);
 void kc_app_toggle_keyboard_shift(KcApp *app);

@@ -1,0 +1,144 @@
+#include "kc_keyboard.h"
+
+static const KcKeyboardPage latin_letters = {
+    "ABC", true,
+    {'q', 'w', 'e', 'r', 't', 'y', 'u', 'i', 'o', 'p',
+     'a', 's', 'd', 'f', 'g', 'h', 'j', 'k', 'l', 0x00f1,
+     'z', 'x', 'c', 'v', 'b', 'n', 'm', ',', '.', '\''},
+    {'Q', 'W', 'E', 'R', 'T', 'Y', 'U', 'I', 'O', 'P',
+     'A', 'S', 'D', 'F', 'G', 'H', 'J', 'K', 'L', 0x00d1,
+     'Z', 'X', 'C', 'V', 'B', 'N', 'M', ';', ':', '"'},
+};
+
+static const KcKeyboardPage latin_accents = {
+    "ACCENTS", false,
+    {0x00e1, 0x00e9, 0x00ed, 0x00f3, 0x00fa, 0x00fc, 0x00c1, 0x00c9,
+     0x00cd, 0x00d3, 0x00da, 0x00dc, 0x00bf, 0x00a1, 0x00e7, 0x00c7,
+     0x00e0, 0x00e8, 0x00f2, 0x00f9, '0', '1', '2', '3', '4', '5', '6',
+     '7', '8', '9'},
+    {0},
+};
+
+static const KcKeyboardPage greek_letters = {
+    "ΑΒΓ", true,
+    {';', 0x03c2, 0x03b5, 0x03c1, 0x03c4, 0x03c5, 0x03b8, 0x03b9,
+     0x03bf, 0x03c0, 0x03b1, 0x03c3, 0x03b4, 0x03c6, 0x03b3, 0x03b7,
+     0x03be, 0x03ba, 0x03bb, 0x0384, 0x03b6, 0x03c7, 0x03c8, 0x03c9,
+     0x03b2, 0x03bd, 0x03bc, ',', '.', '/'},
+    {':', 0x03a3, 0x0395, 0x03a1, 0x03a4, 0x03a5, 0x0398, 0x0399,
+     0x039f, 0x03a0, 0x0391, 0x03a3, 0x0394, 0x03a6, 0x0393, 0x0397,
+     0x039e, 0x039a, 0x039b, 0x00a8, 0x0396, 0x03a7, 0x03a8, 0x03a9,
+     0x0392, 0x039d, 0x039c, '<', '>', '?'},
+};
+
+static const KcKeyboardPage greek_accents = {
+    "ΆΈΉ", false,
+    {0x03ac, 0x03ad, 0x03ae, 0x03af, 0x03cc, 0x03cd, 0x03ce, 0x03ca,
+     0x0390, 0x03cb, 0x03b0, 0x0386, 0x0388, 0x0389, 0x038a, 0x038c,
+     0x038e, 0x038f, 0x03aa, 0x03ab, '0', '1', '2', '3', '4', '5', '6',
+     '7', '8', '9'},
+    {0},
+};
+
+static const KcKeyboardPage symbols = {
+    "123 & +=", false,
+    {'1', '2', '3', '4', '5', '6', '7', '8', '9', '0',
+     '!', '?', ':', ';', '-', '_', '/', '\\', '(', ')',
+     '[', ']', '{', '}', '@', '#', '%', '&', '+', '='},
+    {0},
+};
+
+static const KcKeyboardPage hiragana_a = {
+    "あ–は", false,
+    {0x3042, 0x3044, 0x3046, 0x3048, 0x304a, 0x304b, 0x304d, 0x304f,
+     0x3051, 0x3053, 0x3055, 0x3057, 0x3059, 0x305b, 0x305d, 0x305f,
+     0x3061, 0x3064, 0x3066, 0x3068, 0x306a, 0x306b, 0x306c, 0x306d,
+     0x306e, 0x306f, 0x3072, 0x3075, 0x3078, 0x307b},
+    {0},
+};
+
+static const KcKeyboardPage hiragana_m = {
+    "ま–ん", false,
+    {0x307e, 0x307f, 0x3080, 0x3081, 0x3082, 0x3084, 0x3086, 0x3088,
+     0x3089, 0x308a, 0x308b, 0x308c, 0x308d, 0x308f, 0x3092, 0x3093,
+     0x30fc, 0x3001, 0x3002, 0x30fb, 0x3041, 0x3043, 0x3045, 0x3047,
+     0x3049, 0x3083, 0x3085, 0x3087, 0x3063, 0x308e},
+    {0},
+};
+
+static const KcKeyboardPage hiragana_voiced = {
+    "が–ぱ", false,
+    {0x304c, 0x304e, 0x3050, 0x3052, 0x3054, 0x3056, 0x3058, 0x305a,
+     0x305c, 0x305e, 0x3060, 0x3062, 0x3065, 0x3067, 0x3069, 0x3070,
+     0x3073, 0x3076, 0x3079, 0x307c, 0x3071, 0x3074, 0x3077, 0x307a,
+     0x307d, 0x3094, 0x309d, 0x309e, 0x300c, 0x300d},
+    {0},
+};
+
+static const KcKeyboardPage katakana_a = {
+    "ア–ハ", false,
+    {0x30a2, 0x30a4, 0x30a6, 0x30a8, 0x30aa, 0x30ab, 0x30ad, 0x30af,
+     0x30b1, 0x30b3, 0x30b5, 0x30b7, 0x30b9, 0x30bb, 0x30bd, 0x30bf,
+     0x30c1, 0x30c4, 0x30c6, 0x30c8, 0x30ca, 0x30cb, 0x30cc, 0x30cd,
+     0x30ce, 0x30cf, 0x30d2, 0x30d5, 0x30d8, 0x30db},
+    {0},
+};
+
+static const KcKeyboardPage katakana_m = {
+    "マ–ン", false,
+    {0x30de, 0x30df, 0x30e0, 0x30e1, 0x30e2, 0x30e4, 0x30e6, 0x30e8,
+     0x30e9, 0x30ea, 0x30eb, 0x30ec, 0x30ed, 0x30ef, 0x30f2, 0x30f3,
+     0x30fc, 0x3001, 0x3002, 0x30fb, 0x30a1, 0x30a3, 0x30a5, 0x30a7,
+     0x30a9, 0x30e3, 0x30e5, 0x30e7, 0x30c3, 0x30ee},
+    {0},
+};
+
+static const KcKeyboardPage katakana_voiced = {
+    "ガ–パ", false,
+    {0x30ac, 0x30ae, 0x30b0, 0x30b2, 0x30b4, 0x30b6, 0x30b8, 0x30ba,
+     0x30bc, 0x30be, 0x30c0, 0x30c2, 0x30c5, 0x30c7, 0x30c9, 0x30d0,
+     0x30d3, 0x30d6, 0x30d9, 0x30dc, 0x30d1, 0x30d4, 0x30d7, 0x30da,
+     0x30dd, 0x30f4, 0x30fd, 0x30fe, 0x300c, 0x300d},
+    {0},
+};
+
+static const KcKeyboardPage *const latin_pages[] = {
+    &latin_letters, &latin_accents, &symbols};
+static const KcKeyboardPage *const greek_pages[] = {
+    &greek_letters, &greek_accents, &symbols};
+static const KcKeyboardPage *const hiragana_pages[] = {
+    &hiragana_a, &hiragana_m, &hiragana_voiced, &symbols};
+static const KcKeyboardPage *const katakana_pages[] = {
+    &katakana_a, &katakana_m, &katakana_voiced, &symbols};
+
+static const KcKeyboardLayout layouts[KC_KEYBOARD_LAYOUT_COUNT] = {
+    {"LATIN", "ES / EN", latin_pages, 3},
+    {"GREEK", "Ελληνικά", greek_pages, 3},
+    {"HIRAGANA", "日本語", hiragana_pages, 4},
+    {"KATAKANA", "日本語", katakana_pages, 4},
+};
+
+const KcKeyboardLayout *kc_keyboard_layout(int layout) {
+  if (layout < 0 || layout >= KC_KEYBOARD_LAYOUT_COUNT)
+    return 0;
+  return &layouts[layout];
+}
+
+const KcKeyboardPage *kc_keyboard_page(int layout, int page) {
+  const KcKeyboardLayout *value = kc_keyboard_layout(layout);
+  if (!value || page < 0 || (size_t)page >= value->page_count)
+    return 0;
+  return value->pages[page];
+}
+
+size_t kc_keyboard_page_count(int layout) {
+  const KcKeyboardLayout *value = kc_keyboard_layout(layout);
+  return value ? value->page_count : 0;
+}
+
+int kc_keyboard_codepoint(int layout, int page, bool shifted, size_t key) {
+  const KcKeyboardPage *value = kc_keyboard_page(layout, page);
+  if (!value || key >= KC_KEYBOARD_KEY_COUNT)
+    return 0;
+  return shifted && value->shiftable ? value->shifted[key] : value->normal[key];
+}

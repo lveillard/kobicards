@@ -61,7 +61,8 @@ int main(int argc, char **argv) {
   if (!strcmp(argv[4], "profiles") || !strcmp(argv[4], "setup") ||
       !strcmp(argv[4], "question") ||
       !strcmp(argv[4], "question-answered") || !strcmp(argv[4], "answer") ||
-      !strcmp(argv[4], "session-exit")) {
+      !strcmp(argv[4], "session-exit") ||
+      !strncmp(argv[4], "keyboard-", 9)) {
     if (kc_app_open_study(&app) != KC_OK)
       return 1;
     if (!app.profile_count ||
@@ -143,6 +144,19 @@ int main(int argc, char **argv) {
     }
     if (!strcmp(argv[4], "session-exit"))
       kc_app_request_confirmation(&app, KC_CONFIRM_EXIT_SESSION);
+  }
+  if (!strncmp(argv[4], "keyboard-", 9)) {
+    KcResult result = kc_app_start_review(&app, 2000000000000LL, 20, true);
+    if (result != KC_OK || app.screen == KC_SCREEN_SESSION_DONE)
+      return 1;
+    kc_app_open_attempt_keyboard(&app);
+    if (!strcmp(argv[4], "keyboard-greek"))
+      kc_app_set_keyboard_layout(&app, 1);
+    else if (!strcmp(argv[4], "keyboard-japanese")) {
+      kc_app_set_keyboard_layout(&app, 2);
+      kc_app_cycle_keyboard_page(&app);
+    } else if (!strcmp(argv[4], "keyboard-modal"))
+      kc_app_open_keyboard_layout(&app);
   }
   uint32_t *pixels = calloc((size_t)KC_SCREEN_WIDTH * KC_SCREEN_HEIGHT, 4);
   if (!pixels || !kc_ui_render(&app, pixels, KC_SCREEN_WIDTH, &fonts, &frame))

@@ -193,12 +193,30 @@ int main(int argc, char **argv) {
   CHECK(kc_ui_render(&app, panel.desired, KC_SCREEN_WIDTH, &fonts, &frame));
   CHECK(kc_panel_present(&panel, &frame.refresh));
   CHECK(kc_panel_end_event(&panel));
-  CHECK(frame.control_count == 4);
+  CHECK(frame.control_count == 5);
   CHECK(control_by_id(&frame, "keyboard.language.0"));
+  CHECK(control_by_id(&frame, "keyboard.language.3"));
   CHECK(!control_by_id(&frame, "keyboard.0.0"));
   control = control_by_id(&frame, "keyboard.language.2");
   CHECK(control && kc_ui_activate(&app, control, 1230, 20260827) == KC_OK &&
-        !app.keyboard_layout_open && app.keyboard_layout == 2);
+        !app.keyboard_layout_open && app.keyboard_layout == 2 &&
+        app.keyboard_page == 0 && !app.keyboard_shift);
+  kc_panel_begin_event(&panel);
+  CHECK(kc_ui_render(&app, panel.desired, KC_SCREEN_WIDTH, &fonts, &frame));
+  CHECK(kc_panel_present(&panel, &frame.refresh));
+  CHECK(kc_panel_end_event(&panel));
+  CHECK(control_by_id(&frame, "keyboard.page"));
+  CHECK(!control_by_id(&frame, "keyboard.shift"));
+  control = control_by_id(&frame, "keyboard.page");
+  CHECK(control && kc_ui_activate(&app, control, 1231, 20260827) == KC_OK &&
+        app.keyboard_page == 1);
+  kc_panel_begin_event(&panel);
+  CHECK(kc_ui_render(&app, panel.desired, KC_SCREEN_WIDTH, &fonts, &frame));
+  CHECK(kc_panel_present(&panel, &frame.refresh));
+  CHECK(kc_panel_end_event(&panel));
+  control = control_by_id(&frame, "keyboard.0.0");
+  CHECK(control && control->value == 0x307e &&
+        kc_ui_activate(&app, control, 1232, 20260827) == KC_OK);
   kc_app_close_attempt_keyboard(&app);
   KcPointerEvent down = {KC_POINTER_DOWN, KC_POINTER_PEN, 100, 1000, 30000,
                          1300};
