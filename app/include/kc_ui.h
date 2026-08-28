@@ -26,7 +26,6 @@ typedef enum {
   KC_ACTION_UNDO,
   KC_ACTION_SELECT_INPUT,
   KC_ACTION_SELECT_OUTPUT,
-  KC_ACTION_EDIT_LAYER,
   KC_ACTION_SAVE_EDITOR,
   KC_ACTION_CANCEL_EDITOR,
   KC_ACTION_CHANGE_SESSION_LIMIT,
@@ -45,6 +44,8 @@ typedef enum {
   KC_ACTION_OPEN_DECK_SETTINGS,
   KC_ACTION_RENAME_DECK,
   KC_ACTION_ADD_LAYER,
+  KC_ACTION_ADD_GROUP,
+  KC_ACTION_ADD_SUBLAYER,
   KC_ACTION_RENAME_LAYER,
   KC_ACTION_CYCLE_LAYER_DEFAULT_MODE,
   KC_ACTION_PAGE_DECK_LAYERS,
@@ -74,10 +75,12 @@ typedef enum {
   KC_ACTION_PAGE_PROFILES,
   KC_ACTION_EDIT_PROFILE,
   KC_ACTION_TOGGLE_CARD_LAYOUT,
-  KC_ACTION_OPEN_CARD_LAYOUT,
+  KC_ACTION_OPEN_FULL_CARD,
+  KC_ACTION_OPEN_CARD_EDITOR,
+  KC_ACTION_SAVE_CARD_EDITOR,
   KC_ACTION_TOGGLE_CELL_VISIBLE,
   KC_ACTION_PAGE_STACK,
-  KC_ACTION_PAGE_CARD_LAYOUT,
+  KC_ACTION_PAGE_CARD_EDITOR,
   KC_ACTION_OPEN_TEXT_READER,
   KC_ACTION_PAGE_TEXT,
   KC_ACTION_OPEN_ATTEMPT_KEYBOARD,
@@ -106,6 +109,13 @@ typedef struct {
 } KcUiFrame;
 
 typedef struct {
+  KcControl control;
+  int down_x;
+  int down_y;
+  bool active;
+} KcPressTracker;
+
+typedef struct {
   unsigned char *primary_data;
   size_t primary_size;
   unsigned char *fallback_data;
@@ -124,6 +134,11 @@ bool kc_ui_render_live_ink(const KcApp *app, uint32_t *pixels, int stride,
 bool kc_ui_render_ink_canvas(const KcApp *app, uint32_t *pixels, int stride,
                              KcRect *dirty);
 const KcControl *kc_ui_hit_test(const KcUiFrame *frame, int x, int y);
+void kc_ui_press_begin(const KcUiFrame *frame, int x, int y,
+                       KcPressTracker *tracker);
+const KcControl *kc_ui_press_end(const KcUiFrame *frame, int x, int y,
+                                KcPressTracker *tracker);
+void kc_ui_press_cancel(KcPressTracker *tracker);
 KcResult kc_ui_activate(KcApp *app, const KcControl *control, int64_t now_ms,
                         int study_day);
 KcRefreshRequest kc_ui_refresh_after(const KcApp *app, KcScreen previous,

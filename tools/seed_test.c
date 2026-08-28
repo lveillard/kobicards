@@ -36,7 +36,17 @@ int main(int argc, char **argv) {
                "WHERE d.deck_key='cell-biology'") == 20);
   CHECK(scalar(db,
                "SELECT count(*) FROM layers l JOIN decks d USING(deck_id) "
-               "WHERE d.deck_key='languages'") == 10);
+               "WHERE d.deck_key='languages' AND l.content_enabled=1") == 10);
+  CHECK(scalar(db,
+               "SELECT count(*) FROM layers l JOIN decks d USING(deck_id) "
+               "WHERE d.deck_key='languages' AND l.content_enabled=0 AND "
+               "l.parent_layer_id IS NULL") == 2);
+  CHECK(scalar(db,
+               "SELECT count(*) FROM layers child JOIN layers parent ON "
+               "parent.deck_id=child.deck_id AND parent.layer_id=child.parent_layer_id "
+               "JOIN decks d ON d.deck_id=child.deck_id WHERE "
+               "d.deck_key='languages' AND child.content_enabled=1 AND "
+               "parent.content_enabled=0") == 8);
   CHECK(scalar(db,
                "SELECT count(*) FROM study_profiles p JOIN decks d "
                "USING(deck_id) WHERE d.deck_key='languages'") == 4);

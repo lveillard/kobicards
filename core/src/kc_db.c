@@ -7,7 +7,7 @@
 #include <string.h>
 
 #define KC_APPLICATION_ID 0x4b434152 /* KCAR */
-#define KC_SCHEMA_VERSION 2
+#define KC_SCHEMA_VERSION 3
 
 static void set_error(KcDb *db, const char *message) {
   if (!db)
@@ -122,14 +122,47 @@ KcResult kc_db_create_schema(KcDb *db) {
       "CREATE TABLE IF NOT EXISTS layers("
       " layer_id INTEGER PRIMARY KEY, deck_id INTEGER NOT NULL, layer_key TEXT "
       "NOT NULL,"
-      " label TEXT NOT NULL, default_editor_mode TEXT NOT NULL "
-      "CHECK(default_editor_mode IN "
-      "('text','ink','mixed')),"
+      " label TEXT NOT NULL, parent_layer_id INTEGER, content_enabled INTEGER "
+      "NOT NULL DEFAULT 1 CHECK(content_enabled IN (0,1)),"
+      " default_editor_mode TEXT,"
       " sort_key INTEGER NOT NULL, archived INTEGER NOT NULL DEFAULT 0 "
       "CHECK(archived IN (0,1)),"
       " UNIQUE(deck_id,layer_key), UNIQUE(deck_id,layer_id),"
-      " FOREIGN KEY(deck_id) REFERENCES decks(deck_id) ON DELETE CASCADE"
+      " CHECK((content_enabled=0 AND default_editor_mode IS NULL) OR "
+      "(content_enabled=1 AND default_editor_mode IN "
+      "('text','ink','mixed'))),"
+      " CHECK(parent_layer_id IS NULL OR parent_layer_id<>layer_id),"
+      " CHECK(content_enabled=1 OR parent_layer_id IS NULL),"
+      " FOREIGN KEY(deck_id) REFERENCES decks(deck_id) ON DELETE CASCADE,"
+      " FOREIGN KEY(deck_id,parent_layer_id) REFERENCES "
+      "layers(deck_id,layer_id) ON DELETE RESTRICT"
       ") STRICT;"
+      "CREATE TRIGGER layers_parent_insert BEFORE INSERT ON layers WHEN "
+      "NEW.parent_layer_id IS NOT NULL BEGIN SELECT CASE WHEN NOT EXISTS("
+      "SELECT 1 FROM layers parent WHERE parent.deck_id=NEW.deck_id AND "
+      "parent.layer_id=NEW.parent_layer_id AND parent.parent_layer_id IS NULL "
+      "AND parent.content_enabled=0) "
+      "THEN RAISE(ABORT,'a sublayer parent must be a root layer') END; END;"
+      "CREATE TRIGGER layers_parent_update BEFORE UPDATE OF parent_layer_id ON "
+      "layers WHEN NEW.parent_layer_id IS NOT NULL BEGIN SELECT CASE WHEN "
+      "EXISTS(SELECT 1 FROM layers child WHERE child.deck_id=OLD.deck_id AND "
+      "child.parent_layer_id=OLD.layer_id) OR NOT EXISTS(SELECT 1 FROM layers "
+      "parent WHERE parent.deck_id=NEW.deck_id AND "
+      "parent.layer_id=NEW.parent_layer_id AND parent.parent_layer_id IS NULL "
+      "AND parent.content_enabled=0) "
+      "THEN RAISE(ABORT,'layers support at most two levels') END; END;"
+      "CREATE TRIGGER layers_group_with_children BEFORE UPDATE OF "
+      "content_enabled ON layers WHEN OLD.content_enabled=0 AND "
+      "NEW.content_enabled=1 AND EXISTS(SELECT 1 FROM layers child WHERE "
+      "child.deck_id=OLD.deck_id AND child.parent_layer_id=OLD.layer_id) "
+      "BEGIN SELECT RAISE(ABORT,'a group with children cannot become "
+      "content'); END;"
+      "CREATE TRIGGER layers_disable_content BEFORE UPDATE OF content_enabled "
+      "ON layers WHEN OLD.content_enabled=1 AND NEW.content_enabled=0 AND "
+      "(EXISTS(SELECT 1 FROM cells WHERE deck_id=OLD.deck_id AND "
+      "layer_id=OLD.layer_id) OR EXISTS(SELECT 1 FROM profile_layers WHERE "
+      "deck_id=OLD.deck_id AND layer_id=OLD.layer_id)) BEGIN SELECT "
+      "RAISE(ABORT,'a used content layer cannot become a group'); END;"
       "CREATE TABLE IF NOT EXISTS concepts("
       " concept_id INTEGER PRIMARY KEY, deck_id INTEGER NOT NULL, concept_key "
       "TEXT NOT NULL,"
@@ -164,6 +197,14 @@ KcResult kc_db_create_schema(KcDb *db) {
       " FOREIGN KEY(deck_id,layer_id) REFERENCES layers(deck_id,layer_id) ON "
       "DELETE CASCADE"
       ") STRICT;"
+      "CREATE TRIGGER cells_content_layer BEFORE INSERT ON cells WHEN "
+      "(SELECT content_enabled FROM layers WHERE deck_id=NEW.deck_id AND "
+      "layer_id=NEW.layer_id)=0 BEGIN SELECT "
+      "RAISE(ABORT,'group layers cannot contain cells'); END;"
+      "CREATE TRIGGER cells_content_layer_update BEFORE UPDATE OF layer_id ON "
+      "cells WHEN (SELECT content_enabled FROM layers WHERE deck_id=NEW.deck_id "
+      "AND layer_id=NEW.layer_id)=0 BEGIN SELECT "
+      "RAISE(ABORT,'group layers cannot contain cells'); END;"
       "CREATE TABLE IF NOT EXISTS study_profiles("
       " profile_id INTEGER PRIMARY KEY, deck_id INTEGER NOT NULL, profile_key "
       "TEXT NOT NULL, name TEXT NOT NULL,"
@@ -187,6 +228,14 @@ KcResult kc_db_create_schema(KcDb *db) {
       " FOREIGN KEY(deck_id,layer_id) REFERENCES layers(deck_id,layer_id) ON "
       "DELETE RESTRICT"
       ") STRICT;"
+      "CREATE TRIGGER profile_layers_content BEFORE INSERT ON profile_layers "
+      "WHEN (SELECT content_enabled FROM layers WHERE deck_id=NEW.deck_id AND "
+      "layer_id=NEW.layer_id)=0 BEGIN SELECT "
+      "RAISE(ABORT,'group layers cannot be studied'); END;"
+      "CREATE TRIGGER profile_layers_content_update BEFORE UPDATE OF layer_id "
+      "ON profile_layers WHEN (SELECT content_enabled FROM layers WHERE "
+      "deck_id=NEW.deck_id AND layer_id=NEW.layer_id)=0 BEGIN SELECT "
+      "RAISE(ABORT,'group layers cannot be studied'); END;"
       "CREATE TABLE IF NOT EXISTS review_states("
       " deck_id INTEGER NOT NULL, concept_id INTEGER NOT NULL, profile_id "
       "INTEGER NOT NULL,"
@@ -265,7 +314,7 @@ KcResult kc_db_create_schema(KcDb *db) {
       "1262698834"
       ";"
       "PRAGMA user_version="
-      "2"
+      "3"
       ";"
       "COMMIT;";
   KcResult result = exec_sql(db, schema);
@@ -435,12 +484,13 @@ KcResult kc_db_update_deck(KcDb *db, int64_t deck, const char *title) {
 }
 
 KcResult kc_db_create_layer(KcDb *db, int64_t deck, const char *key,
-                            const char *label, KcEditorMode editor_mode,
+                            const char *label, int64_t parent_layer,
+                            bool content_enabled, KcEditorMode editor_mode,
                             int sort, int64_t *id) {
   static const char *names[] = {"text", "ink", "mixed"};
   if (!db || !key || !*key || strlen(key) >= KC_KEY_CAP || !label ||
       !*label || strlen(label) >= KC_LABEL_CAP || editor_mode < 0 ||
-      editor_mode > KC_EDITOR_MIXED)
+      editor_mode > KC_EDITOR_MIXED || parent_layer < 0)
     return KC_ERR_ARGUMENT;
   sqlite3_stmt *limit = NULL;
   if (sqlite3_prepare_v2(db->handle,
@@ -461,15 +511,24 @@ KcResult kc_db_create_layer(KcDb *db, int64_t deck, const char *key,
   sqlite3_stmt *s = NULL;
   if (sqlite3_prepare_v2(
           db->handle,
-          "INSERT INTO layers(deck_id,layer_key,label,default_editor_mode,sort_key) "
-          "VALUES(?1,?2,?3,?4,?5)",
+          "INSERT INTO layers(deck_id,layer_key,label,parent_layer_id,"
+          "content_enabled,default_editor_mode,sort_key) "
+          "VALUES(?1,?2,?3,?4,?5,?6,?7)",
           -1, &s, NULL) != SQLITE_OK)
     return sqlite_error(db);
   sqlite3_bind_int64(s, 1, deck);
   sqlite3_bind_text(s, 2, key, -1, SQLITE_TRANSIENT);
   sqlite3_bind_text(s, 3, label, -1, SQLITE_TRANSIENT);
-  sqlite3_bind_text(s, 4, names[editor_mode], -1, SQLITE_STATIC);
-  sqlite3_bind_int(s, 5, sort);
+  if (parent_layer)
+    sqlite3_bind_int64(s, 4, parent_layer);
+  else
+    sqlite3_bind_null(s, 4);
+  sqlite3_bind_int(s, 5, content_enabled ? 1 : 0);
+  if (content_enabled)
+    sqlite3_bind_text(s, 6, names[editor_mode], -1, SQLITE_STATIC);
+  else
+    sqlite3_bind_null(s, 6);
+  sqlite3_bind_int(s, 7, sort);
   return step_insert(db, s, id);
 }
 
@@ -486,7 +545,8 @@ KcResult kc_db_update_layer(KcDb *db, int64_t deck, int64_t layer,
   sqlite3_stmt *statement = NULL;
   if (sqlite3_prepare_v2(
           db->handle,
-          "UPDATE layers SET label=?1,default_editor_mode=?2 WHERE deck_id=?3 AND "
+          "UPDATE layers SET label=?1,default_editor_mode=CASE WHEN "
+          "content_enabled=1 THEN ?2 ELSE NULL END WHERE deck_id=?3 AND "
           "layer_id=?4",
           -1, &statement, NULL) != SQLITE_OK)
     return sqlite_error(db);
@@ -1404,8 +1464,14 @@ KcResult kc_db_list_layers(KcDb *db, int64_t deck, KcLayerRow *rows,
   sqlite3_stmt *s = NULL;
   if (sqlite3_prepare_v2(
           db->handle,
-          "SELECT layer_id,layer_key,label,default_editor_mode,sort_key FROM layers "
-          "WHERE deck_id=?1 AND archived=0 ORDER BY sort_key,layer_id LIMIT ?2",
+          "SELECT child.layer_id,child.parent_layer_id,child.layer_key,"
+          "child.label,parent.label,child.content_enabled,"
+          "child.default_editor_mode,child.sort_key FROM layers child LEFT JOIN "
+          "layers parent ON parent.deck_id=child.deck_id AND "
+          "parent.layer_id=child.parent_layer_id WHERE child.deck_id=?1 AND "
+          "child.archived=0 ORDER BY COALESCE(parent.sort_key,child.sort_key),"
+          "CASE WHEN child.parent_layer_id IS NULL THEN 0 ELSE 1 END,"
+          "child.sort_key,child.layer_id LIMIT ?2",
           -1, &s, NULL) != SQLITE_OK)
     return sqlite_error(db);
   sqlite3_bind_int64(s, 1, deck);
@@ -1420,10 +1486,13 @@ KcResult kc_db_list_layers(KcDb *db, int64_t deck, KcLayerRow *rows,
     KcLayerRow *row = &rows[(*count)++];
     memset(row, 0, sizeof(*row));
     row->layer_id = sqlite3_column_int64(s, 0);
-    copy_column(s, 1, row->layer_key, sizeof(row->layer_key));
-    copy_column(s, 2, row->label, sizeof(row->label));
-    row->default_editor_mode = editor_mode_value(sqlite3_column_text(s, 3));
-    row->sort_key = sqlite3_column_int(s, 4);
+    row->parent_layer_id = sqlite3_column_int64(s, 1);
+    copy_column(s, 2, row->layer_key, sizeof(row->layer_key));
+    copy_column(s, 3, row->label, sizeof(row->label));
+    copy_column(s, 4, row->parent_label, sizeof(row->parent_label));
+    row->content_enabled = sqlite3_column_int(s, 5) != 0;
+    row->default_editor_mode = editor_mode_value(sqlite3_column_text(s, 6));
+    row->sort_key = sqlite3_column_int(s, 7);
   }
   if (rc != SQLITE_DONE) {
     sqlite3_finalize(s);
@@ -1591,9 +1660,12 @@ KcResult kc_db_list_profile_layers(KcDb *db, int64_t profile, const char *role,
   sqlite3_stmt *s = NULL;
   if (sqlite3_prepare_v2(
           db->handle,
-          "SELECT l.layer_id,l.layer_key,l.label,l.default_editor_mode,pl.sort_key FROM "
+          "SELECT l.layer_id,l.parent_layer_id,l.layer_key,l.label,parent.label,"
+          "l.content_enabled,l.default_editor_mode,pl.sort_key FROM "
           "profile_layers pl JOIN layers l ON l.deck_id=pl.deck_id AND "
-          "l.layer_id=pl.layer_id WHERE pl.profile_id=?1 AND pl.role=?2 AND "
+          "l.layer_id=pl.layer_id LEFT JOIN layers parent ON "
+          "parent.deck_id=l.deck_id AND parent.layer_id=l.parent_layer_id "
+          "WHERE pl.profile_id=?1 AND pl.role=?2 AND "
           "l.archived=0 ORDER BY pl.sort_key,l.layer_id LIMIT ?3",
           -1, &s, NULL) != SQLITE_OK)
     return sqlite_error(db);
@@ -1610,10 +1682,13 @@ KcResult kc_db_list_profile_layers(KcDb *db, int64_t profile, const char *role,
     KcLayerRow *row = &rows[(*count)++];
     memset(row, 0, sizeof(*row));
     row->layer_id = sqlite3_column_int64(s, 0);
-    copy_column(s, 1, row->layer_key, sizeof(row->layer_key));
-    copy_column(s, 2, row->label, sizeof(row->label));
-    row->default_editor_mode = editor_mode_value(sqlite3_column_text(s, 3));
-    row->sort_key = sqlite3_column_int(s, 4);
+    row->parent_layer_id = sqlite3_column_int64(s, 1);
+    copy_column(s, 2, row->layer_key, sizeof(row->layer_key));
+    copy_column(s, 3, row->label, sizeof(row->label));
+    copy_column(s, 4, row->parent_label, sizeof(row->parent_label));
+    row->content_enabled = sqlite3_column_int(s, 5) != 0;
+    row->default_editor_mode = editor_mode_value(sqlite3_column_text(s, 6));
+    row->sort_key = sqlite3_column_int(s, 7);
   }
   if (rc != SQLITE_DONE) {
     sqlite3_finalize(s);
@@ -1634,9 +1709,12 @@ KcResult kc_db_list_study_outputs(KcDb *db, int64_t profile, int64_t concept,
   *count = 0;
   sqlite3_stmt *s = NULL;
   const char *sql =
-      "SELECT l.layer_id,l.layer_key,l.label,l.default_editor_mode,pl.sort_key FROM "
+      "SELECT l.layer_id,l.parent_layer_id,l.layer_key,l.label,parent.label,"
+      "l.content_enabled,l.default_editor_mode,pl.sort_key FROM "
       "profile_layers pl JOIN layers l ON l.deck_id=pl.deck_id AND "
-      "l.layer_id=pl.layer_id JOIN cells c ON c.deck_id=pl.deck_id AND "
+      "l.layer_id=pl.layer_id LEFT JOIN layers parent ON "
+      "parent.deck_id=l.deck_id AND parent.layer_id=l.parent_layer_id JOIN "
+      "cells c ON c.deck_id=pl.deck_id AND "
       "c.concept_id=?2 AND c.layer_id=pl.layer_id LEFT JOIN review_states rs "
       "ON rs.deck_id=pl.deck_id AND rs.concept_id=c.concept_id AND "
       "rs.profile_id=pl.profile_id AND rs.output_layer_id=pl.layer_id WHERE "
@@ -1657,10 +1735,13 @@ KcResult kc_db_list_study_outputs(KcDb *db, int64_t profile, int64_t concept,
     KcLayerRow *row = &rows[(*count)++];
     memset(row, 0, sizeof(*row));
     row->layer_id = sqlite3_column_int64(s, 0);
-    copy_column(s, 1, row->layer_key, sizeof(row->layer_key));
-    copy_column(s, 2, row->label, sizeof(row->label));
-    row->default_editor_mode = editor_mode_value(sqlite3_column_text(s, 3));
-    row->sort_key = sqlite3_column_int(s, 4);
+    row->parent_layer_id = sqlite3_column_int64(s, 1);
+    copy_column(s, 2, row->layer_key, sizeof(row->layer_key));
+    copy_column(s, 3, row->label, sizeof(row->label));
+    copy_column(s, 4, row->parent_label, sizeof(row->parent_label));
+    row->content_enabled = sqlite3_column_int(s, 5) != 0;
+    row->default_editor_mode = editor_mode_value(sqlite3_column_text(s, 6));
+    row->sort_key = sqlite3_column_int(s, 7);
   }
   if (rc != SQLITE_DONE) {
     sqlite3_finalize(s);
@@ -1734,19 +1815,27 @@ KcResult kc_db_study_queue(KcDb *db, int64_t profile, int64_t now,
   return KC_OK;
 }
 
-KcResult kc_db_get_cells(KcDb *db, int64_t concept, KcCellRow *rows,
-                         size_t capacity, size_t *count) {
+KcResult kc_db_get_card_layers(KcDb *db, int64_t concept, KcCellRow *rows,
+                               size_t capacity, size_t *count) {
   if (!db || !rows || !count || capacity == 0)
     return KC_ERR_ARGUMENT;
   *count = 0;
   sqlite3_stmt *s = NULL;
   if (sqlite3_prepare_v2(
           db->handle,
-          "SELECT l.layer_id,l.layer_key,l.label,c.plain_text,c.scene_document "
-          "IS NOT NULL,c.visible,c.sort_key,c.revision,c.editor_mode,c.text_x,"
-          "c.text_y,c.text_centered FROM cells c JOIN "
-          "layers l ON l.deck_id=c.deck_id AND l.layer_id=c.layer_id WHERE "
-          "c.concept_id=?1 ORDER BY c.sort_key,l.layer_id LIMIT ?2",
+          "SELECT l.layer_id,l.parent_layer_id,l.layer_key,l.label,parent.label,"
+          "c.layer_id IS NOT NULL,c.plain_text,c.scene_document IS NOT NULL,"
+          "COALESCE(c.visible,1),COALESCE(c.sort_key,l.sort_key),"
+          "COALESCE(c.revision,0),COALESCE(c.editor_mode,l.default_editor_mode),"
+          "COALESCE(c.text_x,500),COALESCE(c.text_y,400),"
+          "COALESCE(c.text_centered,1) FROM concepts concept JOIN layers l ON "
+          "l.deck_id=concept.deck_id AND l.archived=0 AND l.content_enabled=1 "
+          "LEFT JOIN layers parent ON parent.deck_id=l.deck_id AND "
+          "parent.layer_id=l.parent_layer_id LEFT JOIN cells c ON "
+          "c.deck_id=concept.deck_id AND c.concept_id=concept.concept_id AND "
+          "c.layer_id=l.layer_id WHERE concept.concept_id=?1 ORDER BY "
+          "COALESCE(parent.sort_key,l.sort_key),CASE WHEN l.parent_layer_id IS "
+          "NULL THEN 0 ELSE 1 END,l.sort_key,l.layer_id LIMIT ?2",
           -1, &s, NULL) != SQLITE_OK)
     return sqlite_error(db);
   sqlite3_bind_int64(s, 1, concept);
@@ -1761,19 +1850,22 @@ KcResult kc_db_get_cells(KcDb *db, int64_t concept, KcCellRow *rows,
     KcCellRow *row = &rows[(*count)++];
     memset(row, 0, sizeof(*row));
     row->layer_id = sqlite3_column_int64(s, 0);
-    copy_column(s, 1, row->layer_key, sizeof(row->layer_key));
-    copy_column(s, 2, row->label, sizeof(row->label));
-    row->has_text = sqlite3_column_type(s, 3) != SQLITE_NULL;
+    row->parent_layer_id = sqlite3_column_int64(s, 1);
+    copy_column(s, 2, row->layer_key, sizeof(row->layer_key));
+    copy_column(s, 3, row->label, sizeof(row->label));
+    copy_column(s, 4, row->parent_label, sizeof(row->parent_label));
+    row->has_cell = sqlite3_column_int(s, 5) != 0;
+    row->has_text = sqlite3_column_type(s, 6) != SQLITE_NULL;
     if (row->has_text)
-      copy_column(s, 3, row->text, sizeof(row->text));
-    row->has_scene = sqlite3_column_int(s, 4) != 0;
-    row->visible = sqlite3_column_int(s, 5) != 0;
-    row->sort_key = sqlite3_column_int(s, 6);
-    row->revision = sqlite3_column_int64(s, 7);
-    row->editor_mode = editor_mode_value(sqlite3_column_text(s, 8));
-    row->text_x = sqlite3_column_int(s, 9);
-    row->text_y = sqlite3_column_int(s, 10);
-    row->text_centered = sqlite3_column_int(s, 11) != 0;
+      copy_column(s, 6, row->text, sizeof(row->text));
+    row->has_scene = sqlite3_column_int(s, 7) != 0;
+    row->visible = sqlite3_column_int(s, 8) != 0;
+    row->sort_key = sqlite3_column_int(s, 9);
+    row->revision = sqlite3_column_int64(s, 10);
+    row->editor_mode = editor_mode_value(sqlite3_column_text(s, 11));
+    row->text_x = sqlite3_column_int(s, 12);
+    row->text_y = sqlite3_column_int(s, 13);
+    row->text_centered = sqlite3_column_int(s, 14) != 0;
   }
   if (rc != SQLITE_DONE) {
     sqlite3_finalize(s);

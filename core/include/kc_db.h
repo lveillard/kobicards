@@ -78,8 +78,11 @@ typedef struct {
 
 typedef struct {
   int64_t layer_id;
+  int64_t parent_layer_id;
   char layer_key[KC_KEY_CAP];
   char label[KC_LABEL_CAP];
+  char parent_label[KC_LABEL_CAP];
+  bool content_enabled;
   KcEditorMode default_editor_mode;
   int sort_key;
 } KcLayerRow;
@@ -102,9 +105,12 @@ typedef struct {
 
 typedef struct {
   int64_t layer_id;
+  int64_t parent_layer_id;
   char layer_key[KC_KEY_CAP];
   char label[KC_LABEL_CAP];
+  char parent_label[KC_LABEL_CAP];
   char text[KC_TEXT_CAP];
+  bool has_cell;
   bool has_text;
   bool has_scene;
   bool visible;
@@ -143,8 +149,10 @@ KcResult kc_db_create_deck(KcDb *db, const char *deck_key, const char *title,
                            int64_t *deck_id);
 KcResult kc_db_update_deck(KcDb *db, int64_t deck_id, const char *title);
 KcResult kc_db_create_layer(KcDb *db, int64_t deck_id, const char *layer_key,
-                            const char *label, KcEditorMode default_editor_mode,
-                            int sort_key, int64_t *layer_id);
+                            const char *label, int64_t parent_layer_id,
+                            bool content_enabled,
+                            KcEditorMode default_editor_mode, int sort_key,
+                            int64_t *layer_id);
 KcResult kc_db_update_layer(KcDb *db, int64_t deck_id, int64_t layer_id,
                             const char *label,
                             KcEditorMode default_editor_mode);
@@ -201,8 +209,8 @@ KcResult kc_db_list_study_outputs(KcDb *db, int64_t profile_id,
 KcResult kc_db_study_queue(KcDb *db, int64_t profile_id, int64_t now_ms,
                            bool include_new, KcQueuePolicy policy, int limit,
                            KcConceptRow *rows, size_t capacity, size_t *count);
-KcResult kc_db_get_cells(KcDb *db, int64_t concept_id, KcCellRow *rows,
-                         size_t capacity, size_t *count);
+KcResult kc_db_get_card_layers(KcDb *db, int64_t concept_id, KcCellRow *rows,
+                               size_t capacity, size_t *count);
 KcResult kc_db_read_cell(KcDb *db, int64_t deck_id, int64_t concept_id,
                          int64_t layer_id, char *text, size_t text_capacity,
                          void **scene, size_t *scene_size, bool *visible,

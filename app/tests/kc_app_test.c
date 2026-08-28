@@ -34,11 +34,13 @@ int main(void) {
   CHECK(kc_db_create_schema(&db) == KC_OK);
   int64_t deck, prompt, answer, explanation, concept, profile;
   CHECK(kc_db_create_deck(&db, "demo", "Demo", &deck) == KC_OK);
-  CHECK(kc_db_create_layer(&db, deck, "prompt", "Prompt", KC_EDITOR_TEXT, 100,
+  CHECK(kc_db_create_layer(&db, deck, "prompt", "Prompt", 0, true,
+                           KC_EDITOR_TEXT, 100,
                            &prompt) == KC_OK);
-  CHECK(kc_db_create_layer(&db, deck, "answer", "Answer", KC_EDITOR_TEXT, 200,
+  CHECK(kc_db_create_layer(&db, deck, "answer", "Answer", 0, true,
+                           KC_EDITOR_TEXT, 200,
                            &answer) == KC_OK);
-  CHECK(kc_db_create_layer(&db, deck, "explanation", "Explanation",
+  CHECK(kc_db_create_layer(&db, deck, "explanation", "Explanation", 0, true,
                            KC_EDITOR_MIXED, 300, &explanation) == KC_OK);
   CHECK(kc_db_create_concept(&db, deck, "one", "one", "concept", 1, &concept) ==
         KC_OK);
@@ -67,10 +69,10 @@ int main(void) {
   CHECK(kc_app_submit_name(&app, 999999) == KC_OK && app.explore_count == 1);
   CHECK(kc_app_clear_search(&app) == KC_OK && !app.explore_query[0]);
   CHECK(kc_app_select_explore_concept(&app, concept) == KC_OK &&
-        app.screen == KC_SCREEN_EXPLORE_CARD);
+        app.screen == KC_SCREEN_CARD_VIEW);
   CHECK(kc_app_open_editor(&app, prompt) == KC_OK);
   kc_app_cancel_editor(&app);
-  CHECK(app.screen == KC_SCREEN_EXPLORE_CARD);
+  CHECK(app.screen == KC_SCREEN_CARD_VIEW);
   kc_app_back(&app);
   kc_app_back(&app);
   CHECK(app.screen == KC_SCREEN_DECK_HOME);
@@ -219,18 +221,51 @@ int main(void) {
   CHECK(kc_app_begin_name_task(&app, KC_NAME_NEW_CONCEPT, 0) == KC_OK);
   CHECK(kc_app_editor_insert_text(&app, "Two"));
   CHECK(kc_app_submit_name(&app, 1004000) == KC_OK);
-  CHECK(app.screen == KC_SCREEN_EXPLORE_CARD && app.cell_count == 3);
+  CHECK(app.screen == KC_SCREEN_CARD_VIEW && app.cell_count == 3);
   for (size_t i = 0; i < app.cell_count; ++i)
     CHECK(!kc_ink_has_content(&app.cell_ink[i]));
   CHECK(kc_app_toggle_explore_layout(&app) == KC_OK && app.explore_stacked);
-  CHECK(kc_app_open_card_layout(&app) == KC_OK);
+  CHECK(kc_app_open_card_editor(&app) == KC_OK);
   CHECK(kc_app_toggle_cell_visible(&app, 0) == KC_OK &&
         !app.cells[0].visible);
   CHECK(kc_app_toggle_cell_visible(&app, 1) == KC_OK &&
         !app.cells[1].visible);
   CHECK(kc_app_toggle_cell_visible(&app, 2) == KC_OK &&
         app.cells[2].visible && app.error[0]);
+  char staged_text[KC_TEXT_CAP];
+  void *staged_scene = NULL;
+  size_t staged_scene_size = 0;
+  bool staged_visible = false;
+  int staged_sort = 0;
+  CHECK(kc_db_read_cell(&db, app.deck_id, app.card_concept_id, prompt,
+                        staged_text, sizeof(staged_text), &staged_scene,
+                        &staged_scene_size, &staged_visible, &staged_sort) ==
+            KC_OK &&
+        staged_visible);
+  free(staged_scene);
   kc_app_back(&app);
+  CHECK(app.screen == KC_SCREEN_CARD_VIEW && app.cells[0].visible);
+  CHECK(kc_app_open_card_editor(&app) == KC_OK);
+  CHECK(kc_app_open_editor(&app, prompt) == KC_OK);
+  CHECK(kc_app_editor_insert_text(&app, "Draft"));
+  CHECK(kc_app_save_editor(&app) == KC_OK &&
+        app.screen == KC_SCREEN_CARD_EDITOR);
+  staged_scene = NULL;
+  CHECK(kc_db_read_cell(&db, app.deck_id, app.card_concept_id, prompt,
+                        staged_text, sizeof(staged_text), &staged_scene,
+                        &staged_scene_size, &staged_visible, &staged_sort) ==
+            KC_OK &&
+        !staged_text[0]);
+  free(staged_scene);
+  CHECK(kc_app_save_card_editor(&app) == KC_OK &&
+        app.screen == KC_SCREEN_CARD_VIEW);
+  staged_scene = NULL;
+  CHECK(kc_db_read_cell(&db, app.deck_id, app.card_concept_id, prompt,
+                        staged_text, sizeof(staged_text), &staged_scene,
+                        &staged_scene_size, &staged_visible, &staged_sort) ==
+            KC_OK &&
+        !strcmp(staged_text, "Draft"));
+  free(staged_scene);
   CHECK(kc_app_open_editor(&app, prompt) == KC_OK);
   CHECK(kc_app_editor_insert_text(&app, "Two?"));
   CHECK(kc_app_save_editor(&app) == KC_OK);
@@ -260,9 +295,22 @@ int main(void) {
   snprintf(app.create_text, sizeof(app.create_text), "%s", "Personal notes");
   CHECK(kc_app_submit_name(&app, 1005002) == KC_OK);
   CHECK(!strcmp(app.deck_layers[2].label, "Personal notes"));
+  CHECK(kc_app_begin_name_task(&app, KC_NAME_ADD_GROUP, 0) == KC_OK);
+  CHECK(kc_app_editor_insert_text(&app, "Japanese"));
+  CHECK(kc_app_submit_name(&app, 1005003) == KC_OK &&
+        app.deck_layer_count == 4);
+  int64_t user_group = app.deck_layers[3].layer_id;
+  CHECK(!app.deck_layers[3].content_enabled && !app.deck_layers[3].parent_layer_id);
+  CHECK(kc_app_begin_name_task(&app, KC_NAME_ADD_SUBLAYER, user_group) == KC_OK);
+  CHECK(kc_app_editor_insert_text(&app, "Origin"));
+  CHECK(kc_app_submit_name(&app, 1005004) == KC_OK &&
+        app.deck_layer_count == 5);
+  CHECK(app.deck_layers[4].content_enabled &&
+        app.deck_layers[4].parent_layer_id == user_group &&
+        !strcmp(app.deck_layers[4].parent_label, "Japanese"));
   CHECK(kc_app_begin_name_task(&app, KC_NAME_RENAME_DECK, 0) == KC_OK);
   snprintf(app.create_text, sizeof(app.create_text), "%s", "Personal deck");
-  CHECK(kc_app_submit_name(&app, 1005003) == KC_OK);
+  CHECK(kc_app_submit_name(&app, 1005005) == KC_OK);
   CHECK(!strcmp(app.deck_title, "Personal deck"));
   kc_app_close(&app);
   kc_db_close(&db);

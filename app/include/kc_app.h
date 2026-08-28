@@ -15,6 +15,9 @@
 #define KC_PROFILE_PAGE 7
 #define KC_APP_LAYERS 32
 #define KC_APP_SESSION 30
+#define KC_NAV_DEPTH 8
+#define KC_FULL_CARD_PAGE 3
+#define KC_STACK_PAGE 4
 #define KC_ATTEMPT_X 52
 #define KC_ATTEMPT_Y 720
 #define KC_ATTEMPT_WIDTH 1160
@@ -30,8 +33,8 @@ typedef enum {
   KC_SCREEN_DECK_SETTINGS,
   KC_SCREEN_PROFILES,
   KC_SCREEN_EXPLORE_LIST,
-  KC_SCREEN_EXPLORE_CARD,
-  KC_SCREEN_CARD_LAYOUT,
+  KC_SCREEN_CARD_VIEW,
+  KC_SCREEN_CARD_EDITOR,
   KC_SCREEN_TEXT_READER,
   KC_SCREEN_NAME_ENTRY,
   KC_SCREEN_PROFILE_BUILDER,
@@ -46,12 +49,24 @@ typedef enum {
   KC_SCREEN_ERROR,
 } KcScreen;
 
+typedef struct {
+  KcScreen screen;
+  int64_t card_concept_id;
+  int64_t active_layer_id;
+  bool full_card;
+  int stack_offset;
+  int64_t text_reader_layer_id;
+  int text_reader_page;
+} KcNavFrame;
+
 typedef enum {
   KC_NAME_NEW_DECK,
   KC_NAME_NEW_CONCEPT,
   KC_NAME_NEW_PROFILE,
   KC_NAME_RENAME_DECK,
   KC_NAME_ADD_LAYER,
+  KC_NAME_ADD_GROUP,
+  KC_NAME_ADD_SUBLAYER,
   KC_NAME_RENAME_LAYER,
   KC_NAME_SEARCH,
 } KcNameTask;
@@ -81,6 +96,20 @@ typedef enum {
 } KcLayerTarget;
 
 typedef struct {
+  char text[KC_TEXT_CAP];
+  uint8_t *scene;
+  size_t scene_size;
+  bool content_dirty;
+  bool visibility_dirty;
+  bool visible;
+  int sort_key;
+  KcEditorMode editor_mode;
+  int text_x;
+  int text_y;
+  bool text_centered;
+} KcCellDraft;
+
+typedef struct {
   KcDb *db;
   KcScreen screen;
   char error[256];
@@ -96,13 +125,18 @@ typedef struct {
   int explore_offset;
   bool explore_has_next;
   char explore_query[KC_LABEL_CAP];
-  int64_t explore_concept_id;
+  int64_t card_concept_id;
+  bool full_card;
   bool explore_stacked;
   int stack_offset;
-  int card_layout_offset;
-  KcScreen text_reader_return_screen;
+  int card_editor_offset;
+  KcCellDraft card_drafts[KC_APP_LAYERS];
+  bool card_editor_original_stacked;
+  bool card_editor_layout_dirty;
   int64_t text_reader_layer_id;
   int text_reader_page;
+  KcNavFrame navigation[KC_NAV_DEPTH];
+  size_t navigation_depth;
   size_t active_cell;
   KcProfileRow profiles[KC_APP_PAGE];
   size_t profile_count;
@@ -160,7 +194,6 @@ typedef struct {
   bool editor_text_centered;
   bool editor_positioning_text;
   bool editor_pointer_is_text;
-  KcScreen editor_return_screen;
   KcScreen layer_picker_return_screen;
   KcLayerTarget layer_picker_target;
   int layer_picker_offset;
@@ -198,7 +231,10 @@ KcResult kc_app_page_explore(KcApp *app, int direction);
 KcResult kc_app_select_explore_concept(KcApp *app, int64_t concept_id);
 void kc_app_select_cell(KcApp *app, size_t index);
 KcResult kc_app_toggle_explore_layout(KcApp *app);
-KcResult kc_app_open_card_layout(KcApp *app);
+KcResult kc_app_open_full_card(KcApp *app);
+KcResult kc_app_open_card_editor(KcApp *app);
+KcResult kc_app_save_card_editor(KcApp *app);
+void kc_app_cancel_card_editor(KcApp *app);
 KcResult kc_app_toggle_cell_visible(KcApp *app, size_t index);
 void kc_app_page_stack(KcApp *app, int direction);
 KcResult kc_app_open_text_reader(KcApp *app, int64_t layer_id);

@@ -14,7 +14,8 @@ decks, layers, concepts, cells, study profiles, profile layers, review states
 and append-only review events. Text and versioned ink scenes
 belong to the same cell and commit atomically. Layers provide authoring
 defaults; each card cell independently chooses text, stylus or mixed editing.
-Missing review state means New.
+Decks may organize content layers under optional one-level groups without
+giving those groups language-specific meaning. Missing review state means New.
 
 The product is split into reusable core/UI code and platform adapters:
 
@@ -76,5 +77,6 @@ content.
 
 ## Licensing
 
-Kobicards code is MIT licensed. SQLite is public domain; stb retains its
-upstream licence. Dataset and font terms are recorded beside those assets.
+Kobicards code is MIT licensed. SQLite is public domain; stb and the vendored
+Tabler Icons subset retain their upstream licences. Dataset and font terms are
+recorded beside those assets.

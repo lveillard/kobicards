@@ -70,24 +70,38 @@ static KcResult add_profile(KcDb *db, int64_t deck, const char *key,
 
 static int seed_languages(KcDb *db, const char *path) {
   LayerSeed layers[] = {
-      {"japanese", "(JP) KANJI", KC_EDITOR_MIXED, 0},
-      {"kana", "(JP) KANA", KC_EDITOR_MIXED, 0},
-      {"romaji", "(JP) ROMAJI", KC_EDITOR_TEXT, 0},
-      {"english", "(EN) MEANING", KC_EDITOR_MIXED, 0},
-      {"origin", "(JP) ORIGIN", KC_EDITOR_MIXED, 0},
-      {"notes-jp", "(JP) NOTES", KC_EDITOR_MIXED, 0},
-      {"spanish", "(ES) MEANING", KC_EDITOR_MIXED, 0},
-      {"greek", "(EL) MEANING", KC_EDITOR_MIXED, 0},
-      {"mnemonic-jp", "(JP) MNEMONIC", KC_EDITOR_MIXED, 0},
-      {"mnemonic-gr", "(EL) MNEMONIC", KC_EDITOR_MIXED, 0},
+      {"japanese", "Kanji", KC_EDITOR_MIXED, 0},
+      {"kana", "Kana", KC_EDITOR_MIXED, 0},
+      {"romaji", "Romaji", KC_EDITOR_TEXT, 0},
+      {"english", "English", KC_EDITOR_MIXED, 0},
+      {"origin", "Origin", KC_EDITOR_MIXED, 0},
+      {"notes-jp", "Notes", KC_EDITOR_MIXED, 0},
+      {"spanish", "Spanish", KC_EDITOR_MIXED, 0},
+      {"greek", "Meaning", KC_EDITOR_MIXED, 0},
+      {"mnemonic-jp", "Mnemonic", KC_EDITOR_MIXED, 0},
+      {"mnemonic-gr", "Mnemonic", KC_EDITOR_MIXED, 0},
   };
   int64_t deck = 0;
   KcResult result = kc_db_create_deck(db, "languages", "Languages", &deck);
   if (result != KC_OK)
     return fail(db, "create languages deck");
+  int64_t japanese_group = 0, greek_group = 0;
+  result = kc_db_create_layer(db, deck, "group-japanese", "Japanese", 0,
+                              false, KC_EDITOR_TEXT, 100, &japanese_group);
+  if (result == KC_OK)
+    result = kc_db_create_layer(db, deck, "group-greek", "Greek", 0, false,
+                                KC_EDITOR_TEXT, 900, &greek_group);
+  if (result != KC_OK)
+    return fail(db, "create language groups");
   for (size_t i = 0; i < sizeof(layers) / sizeof(layers[0]); ++i) {
+    int64_t parent = (i == 0 || i == 1 || i == 2 || i == 4 || i == 5 ||
+                      i == 8)
+                         ? japanese_group
+                     : (i == 7 || i == 9) ? greek_group
+                                          : 0;
     result = kc_db_create_layer(db, deck, layers[i].key, layers[i].label,
-                                layers[i].default_editor_mode, (int)((i + 1) * 100),
+                                parent, true, layers[i].default_editor_mode,
+                                (int)((i + 1) * 100),
                                 &layers[i].id);
     if (result != KC_OK)
       return fail(db, "create language layer");
@@ -195,7 +209,8 @@ static int seed_biology(KcDb *db, const char *path) {
     return fail(db, "create biology deck");
   for (size_t i = 0; i < 7; ++i)
     if (kc_db_create_layer(db, deck, layers[i].key, layers[i].label,
-                           layers[i].default_editor_mode, (int)((i + 1) * 100),
+                           0, true, layers[i].default_editor_mode,
+                           (int)((i + 1) * 100),
                            &layers[i].id) != KC_OK)
       return fail(db, "create biology layer");
   int64_t inputs[] = {layers[0].id, layers[1].id};

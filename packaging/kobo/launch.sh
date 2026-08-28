@@ -188,7 +188,7 @@ if nickel_running; then
   fi
 fi
 
-log launcher_start "schema=1"
+log launcher_start ""
 "$SYNC_CMD" 2>/dev/null || true
 NICKEL_STOPPED=1
 killall -q -TERM nickel hindenburg sickel fickel strickel fontickel adobehost foxitpdf iink 2>/dev/null || true

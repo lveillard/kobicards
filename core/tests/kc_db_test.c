@@ -65,9 +65,11 @@ int main(void) {
   int64_t deck = 0, front = 0, answer = 0, concept = 0, next_concept = 0,
           profile = 0;
   CHECK(kc_db_create_deck(&db, "languages", "Languages", &deck) == KC_OK);
-  CHECK(kc_db_create_layer(&db, deck, "jp", "(JP) KANJI", KC_EDITOR_MIXED, 100,
+  CHECK(kc_db_create_layer(&db, deck, "jp", "Kanji", 0, true,
+                           KC_EDITOR_MIXED, 100,
                            &front) == KC_OK);
-  CHECK(kc_db_create_layer(&db, deck, "es", "(ES) MEANING", KC_EDITOR_MIXED,
+  CHECK(kc_db_create_layer(&db, deck, "es", "Meaning", 0, true,
+                           KC_EDITOR_MIXED,
                            200, &answer) == KC_OK);
   CHECK(kc_db_create_concept(&db, deck, "concept-1", "person", "word", 2,
                              &concept) == KC_OK);
@@ -96,11 +98,33 @@ int main(void) {
   CHECK(kc_db_list_profiles(&db, deck, 0, profiles, 4, &count) == KC_OK &&
         count == 1);
   CHECK(profiles[0].profile_id == profile);
-  CHECK(kc_db_get_cells(&db, concept, cells, 4, &count) == KC_OK && count == 2);
+  CHECK(kc_db_get_card_layers(&db, concept, cells, 4, &count) == KC_OK &&
+        count == 2);
   CHECK(cells[0].layer_id == front && cells[0].editor_mode == KC_EDITOR_TEXT);
   KcLayerRow layer_rows[4];
   CHECK(kc_db_list_layers(&db, deck, layer_rows, 4, &count) == KC_OK &&
         count == 2 && layer_rows[0].default_editor_mode == KC_EDITOR_MIXED);
+  int64_t group = 0, child = 0, grandchild = 0;
+  CHECK(kc_db_create_layer(&db, deck, "jp-group", "Japanese", 0, false,
+                           KC_EDITOR_MIXED, 300, &group) == KC_OK);
+  CHECK(scalar(db.handle,
+               "SELECT default_editor_mode IS NULL FROM layers WHERE "
+               "layer_id=(SELECT max(layer_id) FROM layers)",
+               &value) == 0 && value == 1);
+  CHECK(kc_db_create_layer(&db, deck, "jp-notes", "Notes", group, true,
+                           KC_EDITOR_MIXED, 310, &child) == KC_OK);
+  CHECK(kc_db_create_layer(&db, deck, "too-deep", "Too deep", child, true,
+                           KC_EDITOR_MIXED, 320, &grandchild) != KC_OK);
+  CHECK(sqlite3_exec(db.handle,
+                     "UPDATE layers SET content_enabled=1 WHERE "
+                     "layer_key='jp-group'",
+                     NULL, NULL, NULL) != SQLITE_OK);
+  CHECK(kc_db_add_profile_layer(&db, deck, profile, "input", group, 300) !=
+        KC_OK);
+  CHECK(kc_db_get_card_layers(&db, concept, cells, 4, &count) == KC_OK &&
+        count == 3 && !cells[2].has_cell &&
+        cells[2].parent_layer_id == group &&
+        !strcmp(cells[2].parent_label, "Japanese"));
   CHECK(kc_db_list_concepts(&db, deck, 0, queue, 4, &count) == KC_OK &&
         count == 2 && queue[0].concept_id == concept);
   CHECK(kc_db_count_concepts(&db, deck, NULL, &value) == KC_OK && value == 2);

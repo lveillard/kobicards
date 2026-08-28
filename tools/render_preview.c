@@ -70,19 +70,23 @@ int main(int argc, char **argv) {
       return 1;
   }
   if (!strcmp(argv[4], "explore") || !strcmp(argv[4], "card") ||
+      !strcmp(argv[4], "full-card") ||
       !strcmp(argv[4], "editor") || !strcmp(argv[4], "newcard") ||
       !strcmp(argv[4], "layout") || !strcmp(argv[4], "picker") ||
       !strcmp(argv[4], "reader")) {
     if (kc_app_open_explore(&app) != KC_OK)
       return 1;
-    if ((!strcmp(argv[4], "card") || !strcmp(argv[4], "editor") ||
+    if ((!strcmp(argv[4], "card") || !strcmp(argv[4], "full-card") ||
+         !strcmp(argv[4], "editor") ||
          !strcmp(argv[4], "layout") || !strcmp(argv[4], "picker") ||
          !strcmp(argv[4], "reader")) &&
         (!app.explore_count ||
          kc_app_select_explore_concept(
              &app, app.explore_concepts[0].concept_id) != KC_OK))
       return 1;
-    if (!strcmp(argv[4], "layout") && kc_app_open_card_layout(&app) != KC_OK)
+    if (!strcmp(argv[4], "full-card"))
+      app.full_card = true;
+    if (!strcmp(argv[4], "layout") && kc_app_open_card_editor(&app) != KC_OK)
       return 1;
     if (!strcmp(argv[4], "picker"))
       kc_app_open_layer_picker(&app, KC_LAYER_TARGET_CELL);

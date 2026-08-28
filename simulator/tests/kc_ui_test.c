@@ -45,10 +45,17 @@ int main(int argc, char **argv) {
   CHECK(kc_db_create_schema(&db) == KC_OK);
   int64_t deck, front, back, concept, second_concept, profile;
   CHECK(kc_db_create_deck(&db, "demo", "Demo", &deck) == KC_OK);
-  CHECK(kc_db_create_layer(&db, deck, "front", "Question", KC_EDITOR_TEXT, 100,
+  CHECK(kc_db_create_layer(&db, deck, "front", "Question", 0, true,
+                           KC_EDITOR_TEXT, 100,
                            &front) == KC_OK);
-  CHECK(kc_db_create_layer(&db, deck, "back", "Answer", KC_EDITOR_TEXT, 200,
+  CHECK(kc_db_create_layer(&db, deck, "back", "Answer", 0, true,
+                           KC_EDITOR_TEXT, 200,
                            &back) == KC_OK);
+  int64_t group, child;
+  CHECK(kc_db_create_layer(&db, deck, "details", "Details", 0, false,
+                           KC_EDITOR_TEXT, 250, &group) == KC_OK);
+  CHECK(kc_db_create_layer(&db, deck, "details-notes", "Notes", group, true,
+                           KC_EDITOR_MIXED, 260, &child) == KC_OK);
   CHECK(kc_db_create_concept(&db, deck, "one", "one", "concept", 1, &concept) ==
         KC_OK);
   CHECK(put_text(&db, deck, concept, front, "日本語", 100) == KC_OK);
@@ -59,7 +66,7 @@ int main(int argc, char **argv) {
     snprintf(key, sizeof(key), "extra-%d", i);
     snprintf(label, sizeof(label), "Extra layer %d", i + 1);
     snprintf(value, sizeof(value), "Extra value %d", i + 1);
-    CHECK(kc_db_create_layer(&db, deck, key, label, KC_EDITOR_MIXED,
+    CHECK(kc_db_create_layer(&db, deck, key, label, 0, true, KC_EDITOR_MIXED,
                              300 + i * 100, &layer) == KC_OK);
     CHECK(put_text(&db, deck, concept, layer, value, 300 + i * 100) == KC_OK);
   }
@@ -86,6 +93,15 @@ int main(int argc, char **argv) {
   CHECK(kc_panel_end_event(&panel));
   const KcControl *control = control_by_id(&frame, "deck.demo");
   CHECK(control && control->action == KC_ACTION_SELECT_DECK);
+  KcPressTracker press = {0};
+  int control_x = control->rect.x + control->rect.width / 2;
+  int control_y = control->rect.y + control->rect.height / 2;
+  kc_ui_press_begin(&frame, control_x, control_y, &press);
+  CHECK(!kc_ui_press_end(&frame, control_x + 80, control_y, &press));
+  kc_ui_press_begin(&frame, control_x, control_y, &press);
+  const KcControl *captured =
+      kc_ui_press_end(&frame, control_x, control_y, &press);
+  CHECK(captured && captured->action == KC_ACTION_SELECT_DECK);
   CHECK(kc_ui_activate(&app, control, 1000, 20260827) == KC_OK);
   CHECK(app.screen == KC_SCREEN_DECK_HOME);
   kc_panel_begin_event(&panel);
@@ -95,7 +111,24 @@ int main(int argc, char **argv) {
   control = control_by_id(&frame, "deck.settings");
   CHECK(control && control->action == KC_ACTION_OPEN_DECK_SETTINGS);
   CHECK(kc_ui_activate(&app, control, 1025, 20260827) == KC_OK);
-  CHECK(app.screen == KC_SCREEN_DECK_SETTINGS && app.deck_layer_count == 9);
+  CHECK(app.screen == KC_SCREEN_DECK_SETTINGS && app.deck_layer_count == 11);
+  kc_panel_begin_event(&panel);
+  CHECK(kc_ui_render(&app, panel.desired, KC_SCREEN_WIDTH, &fonts, &frame));
+  CHECK(kc_panel_present(&panel, &frame.refresh));
+  CHECK(kc_panel_end_event(&panel));
+  control = control_by_id(&frame, "deck.layer.add-child.2");
+  CHECK(control && control->action == KC_ACTION_ADD_SUBLAYER &&
+        control->value == group);
+  CHECK(control_by_id(&frame, "deck.group.add"));
+  CHECK(control_by_id(&frame, "deck.layer.add"));
+  control = control_by_id(&frame, "deck.layers.next");
+  CHECK(control && kc_ui_activate(&app, control, 1026, 20260827) == KC_OK &&
+        app.deck_layer_offset == 9);
+  kc_panel_begin_event(&panel);
+  CHECK(kc_ui_render(&app, panel.desired, KC_SCREEN_WIDTH, &fonts, &frame));
+  CHECK(kc_panel_present(&panel, &frame.refresh));
+  CHECK(kc_panel_end_event(&panel));
+  CHECK(control_by_id(&frame, "deck.layer.default-mode.9"));
   KcRefreshRequest transition =
       kc_ui_refresh_after(&app, KC_SCREEN_DECK_HOME, KC_ACTION_OPEN_DECK_SETTINGS);
   CHECK(transition.mode == KC_REFRESH_PARTIAL && transition.flash &&
@@ -236,7 +269,42 @@ int main(int argc, char **argv) {
   CHECK(kc_ui_render(&app, panel.desired, KC_SCREEN_WIDTH, &fonts, &frame));
   CHECK(kc_panel_present(&panel, &frame.refresh));
   CHECK(kc_panel_end_event(&panel));
-  CHECK(control_by_id(&frame, "review.edit"));
+  CHECK(control_by_id(&frame, "review.edit-card"));
+  CHECK(control_by_id(&frame, "review.full-card"));
+  CHECK(!control_by_id(&frame, "cells.choose"));
+  control = control_by_id(&frame, "review.full-card");
+  CHECK(control && kc_ui_activate(&app, control, 1315, 20260827) == KC_OK &&
+        app.screen == KC_SCREEN_CARD_VIEW && app.full_card);
+  kc_panel_begin_event(&panel);
+  CHECK(kc_ui_render(&app, panel.desired, KC_SCREEN_WIDTH, &fonts, &frame));
+  CHECK(kc_panel_present(&panel, &frame.refresh));
+  CHECK(kc_panel_end_event(&panel));
+  CHECK(control_by_id(&frame, "card.stack.next"));
+  CHECK(!control_by_id(&frame, "cells.choose"));
+  kc_app_back(&app);
+  CHECK(app.screen == KC_SCREEN_REVIEW_ANSWER);
+  kc_panel_begin_event(&panel);
+  CHECK(kc_ui_render(&app, panel.desired, KC_SCREEN_WIDTH, &fonts, &frame));
+  CHECK(kc_panel_present(&panel, &frame.refresh));
+  CHECK(kc_panel_end_event(&panel));
+  control = control_by_id(&frame, "review.edit-card");
+  CHECK(control && kc_ui_activate(&app, control, 1316, 20260827) == KC_OK &&
+        app.screen == KC_SCREEN_CARD_EDITOR);
+  kc_panel_begin_event(&panel);
+  CHECK(kc_ui_render(&app, panel.desired, KC_SCREEN_WIDTH, &fonts, &frame));
+  CHECK(kc_panel_present(&panel, &frame.refresh));
+  CHECK(kc_panel_end_event(&panel));
+  control = control_by_id(&frame, "card-editor.edit.0");
+  CHECK(control && kc_ui_activate(&app, control, 1317, 20260827) == KC_OK &&
+        app.screen == KC_SCREEN_EDITOR);
+  kc_app_cancel_editor(&app);
+  CHECK(app.screen == KC_SCREEN_CARD_EDITOR);
+  kc_app_back(&app);
+  CHECK(app.screen == KC_SCREEN_REVIEW_ANSWER);
+  kc_panel_begin_event(&panel);
+  CHECK(kc_ui_render(&app, panel.desired, KC_SCREEN_WIDTH, &fonts, &frame));
+  CHECK(kc_panel_present(&panel, &frame.refresh));
+  CHECK(kc_panel_end_event(&panel));
   CHECK(control_by_id(&frame, "rate.forgot"));
   CHECK(control_by_id(&frame, "rate.hard"));
   CHECK(control_by_id(&frame, "rate.good"));
@@ -299,16 +367,17 @@ int main(int argc, char **argv) {
   CHECK(kc_panel_end_event(&panel));
   CHECK(control_by_id(&frame, "picker.layer.8"));
   kc_app_back(&app);
-  CHECK(kc_app_open_card_layout(&app) == KC_OK);
+  CHECK(kc_app_open_card_editor(&app) == KC_OK);
   kc_panel_begin_event(&panel);
   CHECK(kc_ui_render(&app, panel.desired, KC_SCREEN_WIDTH, &fonts, &frame));
   CHECK(kc_panel_present(&panel, &frame.refresh));
   CHECK(kc_panel_end_event(&panel));
   CHECK(control_by_id(&frame, "layout.stack"));
   CHECK(control_by_id(&frame, "layout.layer.0"));
+  CHECK(control_by_id(&frame, "card-editor.save"));
 
   kc_app_back(&app);
-  CHECK(app.screen == KC_SCREEN_EXPLORE_CARD);
+  CHECK(app.screen == KC_SCREEN_CARD_VIEW);
   CHECK(kc_app_open_editor(&app, front) == KC_OK);
   kc_panel_begin_event(&panel);
   CHECK(kc_ui_render(&app, panel.desired, KC_SCREEN_WIDTH, &fonts, &frame));

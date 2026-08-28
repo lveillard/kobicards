@@ -4,9 +4,8 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 
-#include <stdio.h>
-#include <time.h>
 #include <string.h>
+#include <stdio.h>
 #include <time.h>
 
 static int study_day(void) {
@@ -89,6 +88,7 @@ int main(int argc, char **argv) {
 
   bool running = true;
   float pressure = 0.0f;
+  KcPressTracker press = {0};
   while (running) {
     SDL_Event event;
     if (!SDL_WaitEvent(&event))
@@ -114,10 +114,11 @@ int main(int argc, char **argv) {
     }
     float window_x = 0, window_y = 0;
     bool activate = false;
-    if (event.type == SDL_EVENT_MOUSE_BUTTON_UP) {
+    bool mouse_down = event.type == SDL_EVENT_MOUSE_BUTTON_DOWN;
+    if (event.type == SDL_EVENT_MOUSE_BUTTON_UP || mouse_down) {
       window_x = event.button.x;
       window_y = event.button.y;
-      activate = true;
+      activate = !mouse_down;
     } else if (event.type == SDL_EVENT_PEN_UP) {
       window_x = event.ptouch.x;
       window_y = event.ptouch.y;
@@ -135,7 +136,7 @@ int main(int argc, char **argv) {
         window_y = event.ptouch.y;
       }
     }
-    if (!activate && !pointer_event)
+    if (!activate && !pointer_event && !mouse_down)
       continue;
     int window_width, window_height;
     SDL_GetWindowSize(window, &window_width, &window_height);
@@ -143,6 +144,8 @@ int main(int argc, char **argv) {
                   (window_width > 0 ? window_width : 1));
     int y = (int)(window_y * KC_SCREEN_HEIGHT /
                   (window_height > 0 ? window_height : 1));
+    if (mouse_down || event.type == SDL_EVENT_PEN_DOWN)
+      kc_ui_press_begin(&frame, x, y, &press);
     if (pointer_event) {
       SDL_PenInputFlags state = event.type == SDL_EVENT_PEN_MOTION
                                     ? event.pmotion.pen_state
@@ -167,10 +170,12 @@ int main(int argc, char **argv) {
         if (!render(&app, &panel, &fonts, &frame, texture, renderer, &request))
           running = false;
       }
+      if (changed && event.type == SDL_EVENT_PEN_UP)
+        kc_ui_press_cancel(&press);
       if (!activate)
         continue;
     }
-    const KcControl *control = kc_ui_hit_test(&frame, x, y);
+    const KcControl *control = kc_ui_press_end(&frame, x, y, &press);
     if (control) {
       int64_t now = (int64_t)time(NULL) * 1000;
       KcResult result = kc_ui_activate(&app, control, now, study_day());

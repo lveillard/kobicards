@@ -4,6 +4,11 @@ project(kobicards VERSION 0.1.0 LANGUAGES C)
 option(KC_BUILD_SIMULATOR "Build the interactive SDL3 simulator" OFF)
 option(KC_BUILD_KOBO "Build the Kobo Libra Colour executable" OFF)
 
+set(KC_APP_SUPPORT_SOURCES
+    app/src/kc_keyboard.c
+    app/src/kc_icons.c
+)
+
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 set(CMAKE_C_EXTENSIONS ON)
@@ -45,7 +50,7 @@ if(BUILD_TESTING)
     add_test(NAME kc_ink_test COMMAND kc_ink_test)
 
     add_executable(kc_keyboard_test
-        app/src/kc_keyboard.c
+        ${KC_APP_SUPPORT_SOURCES}
         app/tests/kc_keyboard_test.c
     )
     target_include_directories(kc_keyboard_test PRIVATE app/include)
@@ -60,7 +65,7 @@ if(BUILD_TESTING)
 
     add_executable(kc_app_test
         app/src/kc_app.c
-        app/src/kc_keyboard.c
+        ${KC_APP_SUPPORT_SOURCES}
         app/tests/kc_app_test.c
     )
     target_include_directories(kc_app_test PRIVATE app/include)
@@ -69,7 +74,7 @@ if(BUILD_TESTING)
 
     add_executable(kc_ui_test
         app/src/kc_app.c
-        app/src/kc_keyboard.c
+        ${KC_APP_SUPPORT_SOURCES}
         app/src/kc_ui.c
         simulator/src/kc_panel.c
         simulator/tests/kc_ui_test.c
@@ -99,7 +104,7 @@ endif()
 
 add_executable(kc_render_preview
     app/src/kc_app.c
-    app/src/kc_keyboard.c
+    ${KC_APP_SUPPORT_SOURCES}
     app/src/kc_ui.c
     tools/render_preview.c
 )
@@ -119,7 +124,7 @@ if(KC_BUILD_SIMULATOR)
     FetchContent_MakeAvailable(SDL3)
     add_executable(kobicards-simulator
         app/src/kc_app.c
-        app/src/kc_keyboard.c
+        ${KC_APP_SUPPORT_SOURCES}
         app/src/kc_ui.c
         simulator/src/kc_panel.c
         simulator/src/main.c
@@ -135,7 +140,7 @@ if(KC_BUILD_KOBO)
     endif()
     add_executable(kobicards
         app/src/kc_app.c
-        app/src/kc_keyboard.c
+        ${KC_APP_SUPPORT_SOURCES}
         app/src/kc_ui.c
         app/platform/kobo/kobo_main.c
     )

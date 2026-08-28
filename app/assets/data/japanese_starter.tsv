@@ -1,6 +1,6 @@
 # id	kind	japanese	kana	romaji	english	origin	notes_jp	spanish	greek	mnemonic_jp	mnemonic_gr	level
-1	word	私	わたし	watashi	I; me	the kanji originally points to what is personal or private.	Neutral first-person pronoun	yo; me	εγώ; με			1
-2	word	あなた	あなた	anata	you	A native Japanese word written with 彼 (he) and 方 (direction or person), a polite way to point toward the listener.	Often omitted when context identifies the listener; names and titles usually sound more natural.	tú; usted	εσύ; εσείς			1
+1	word	私	わたし	watashi	I; me	Native first-person pronoun developed from わたくし; conventionally written 私.	Neutral first-person pronoun.	yo; me	εγώ; με			1
+2	word	あなた	あなた	anata	you	Originally a spatial demonstrative meaning over there; it later developed into a second-person pronoun.	Often omitted when context identifies the listener; names and titles usually sound more natural.	tú; usted	εσύ; εσείς			1
 3	word	人	ひと	hito	person	The shape 人 evokes a standing person	It becomes -nin or -jin in many compounds.	persona	άνθρωπος			1
 4	word	日本	にほん	nihon	Japan	日 sun + 本 origin: the origin of the sun	Nihon is an alternative reading.	Japón	Ιαπωνία			1
 5	word	日本語	にほんご	nihongo	Japanese language	日本 Japan + 語 language or word.	Japan plus language or word.	idioma japonés	ιαπωνικά			1
@@ -33,7 +33,7 @@
 32	word	お茶	おちゃ	ocha	tea	Honorific お + 茶 tea	commonly refers to Japanese green tea by default.	té	τσάι			1
 33	word	ご飯	ごはん	gohan	cooked rice; meal	Polite ご + 飯 rice	by extension it names a meal.	arroz cocido; comida	μαγειρεμένο ρύζι; γεύμα			1
 34	word	食べ物	たべもの	tabemono	food	食べる eat stem + 物 thing: a thing to eat.	食べる eat stem + 物 thing: a thing to eat.	comida; alimento	φαγητό; τρόφιμο			1
-35	word	本	ほん	hon	book	本 means tree in origin and now also a book, whose borrowed reading ほん is used as a counter for long objects.	Also a counter for long cylindrical objects, with sound changes after some numbers.	libro	βιβλίο			1
+35	word	本	ほん	hon	book	本 marks the base of 木 to indicate a root or origin; its later senses include basis and book.	Also a counter for long cylindrical objects, with sound changes after some numbers.	libro	βιβλίο			1
 36	word	映画	えいが	eiga	movie	映 projection/reflection + 画 picture.	映 projection/reflection + 画 picture.	película	ταινία			1
 37	word	音楽	おんがく	ongaku	music	音 sound + 楽 enjoyment	楽 changes reading across compounds.	música	μουσική			1
 38	word	天気	てんき	tenki	weather	天 sky + 気 atmosphere or condition.	天 sky + 気 atmosphere or condition.	tiempo meteorológico	καιρός			1
@@ -49,22 +49,22 @@
 48	word	山	やま	yama	mountain	Pictograph of three peaks	read さん in names such as 富士山.	montaña	βουνό			1
 49	word	川	かわ	kawa	river	Pictograph of flowing streams	often becomes がわ in compound place names.	río	ποτάμι			1
 50	word	海	うみ	umi	sea	Water radical 氵 marks the semantic field	read かい in compounds.	mar	θάλασσα			1
-51	word	行く	いく	iku	to go	The kanji 行 contains the walking radical 彳 and the phonetic element 亍, and in Japanese it represents the on'yomi verb to go or walk.	Godan verb; 行って is its irregular-looking て-form. ゆく is an alternative reading.	ir	πηγαίνω			1
-52	word	来る	くる	kuru	to come	The kanji 来 is a phono-semantic compound of the grain radical 麦 (wheat) and the phonetic 來, originally meaning to come and later a Chinese loan character adopted into Japanese.	Irregular verb: 来ます is きます and 来ない is こない.	venir	έρχομαι			1
-53	word	帰る	かえる	kaeru	to return home	The kanji 帰 is a phono-semantic compound of the walking radical 彳 and the phonetic 圭, representing the on'yomi verb to return home.	Godan verb despite ending in -eru; 帰ります is correct.	volver a casa	επιστρέφω στο σπίτι			1
+51	word	行く	いく	iku	to go	Native Japanese verb いく, conventionally written 行く; 行 contributes the sense of going or movement.	Godan verb; 行って is its irregular-looking て-form. ゆく is an alternative reading.	ir	πηγαίνω			1
+52	word	来る	くる	kuru	to come	Native Japanese irregular verb くる, conventionally written 来る; 来 contributes the sense of coming.	Irregular verb: 来ます is きます and 来ない is こない.	venir	έρχομαι			1
+53	word	帰る	かえる	kaeru	to return home	Native Japanese verb かえる, conventionally written 帰る; 帰 contributes the sense of returning.	Godan verb despite ending in -eru; 帰ります is correct.	volver a casa	επιστρέφω στο σπίτι			1
 54	word	見る	みる	miru	to see; watch	The kanji 見 is a phono-semantic compound of the eye radical 目 and the phonetic 見, representing the verb to see or watch.	Ichidan verb; also attaches to て-form to mean try doing.	ver; mirar	βλέπω; παρακολουθώ			1
 55	word	聞く	きく	kiku	to hear; ask	The kanji 聞 is a phono-semantic compound of the ear radical 耳 and the phonetic 門, covering both hearing and asking.	One verb covers listening and asking, resolved by context and particles.	oír; preguntar	ακούω; ρωτώ			1
 56	word	話す	はなす	hanasu	to speak	話 speech + す	話 means a story or conversation as a noun.	hablar	μιλώ			1
 57	word	読む	よむ	yomu	to read	The kanji 読 is a phono-semantic compound of the speech radical 言 and the phonetic 売, meaning to read in Japanese.	Godan verb: 読んで uses んで in the て-form.	leer	διαβάζω			1
 58	word	書く	かく	kaku	to write	The kanji 書 is a phono-semantic compound of the writing radical 聿 and the phonetic 者, meaning to write in Japanese.	Godan verb: 書いて is its て-form.	escribir	γράφω			1
 59	word	食べる	たべる	taberu	to eat	The kanji 食 is a phono-semantic compound of the food radical 食 and the phonetic element, meaning to eat in Japanese.	Ichidan verb; 食べ is the connective stem used in 食べ物.	comer	τρώω			1
-60	word	飲む	のむ	nomu	to drink	The kanji 飲 is a phono-semantic compound of the water radical 氵 and the phonetic 飠, meaning to drink in Japanese.	Godan verb; 飲んで uses んで in the て-form.	beber	πίνω			1
+60	word	飲む	のむ	nomu	to drink	Native Japanese verb のむ, conventionally written 飲む; 飲 is the character for drinking and contains the food radical 飠.	Godan verb; 飲んで uses んで in the て-form.	beber	πίνω			1
 61	word	買う	かう	kau	to buy	The kanji 買 is a phono-semantic compound of the silk radical 貝 (shell money) and the phonetic 買, meaning to buy in Japanese.	Godan -u verb; 買って is its て-form.	comprar	αγοράζω			1
 62	word	使う	つかう	tsukau	to use	The kanji 使 is a phono-semantic compound of the person radical 亻 and the phonetic 史, meaning to use or employ.	Godan -u verb; に can mark what something is used for.	usar	χρησιμοποιώ			1
 63	word	作る	つくる	tsukuru	to make	The kanji 作 is a phono-semantic compound of the person radical 亻 and the phonetic 乍, meaning to make or create.	Godan verb; broadly used for creating, cooking and forming things.	hacer; crear	φτιάχνω; δημιουργώ			1
 64	word	する	する	suru	to do	A native Japanese verbal suffix used after nouns to form verbs, without a single kanji in this hiragana form.	Irregular verb that turns many nouns into verbs: 勉強する to study.	hacer	κάνω			1
-65	word	ある	ある	aru	to exist; have	The kanji 有 contains the person radical 亻 and the phonetic 友, meaning to exist or have in Japanese.	Used mainly for inanimate existence and possession.	existir; haber; tener	υπάρχει; έχω			1
-66	word	いる	いる	iru	to exist; be	The kanji 居 is a phono-semantic compound of the dwelling radical 尸 and the phonetic 古, meaning to dwell or exist.	Used mainly for animate beings; also forms progressive ている.	existir; estar	υπάρχω; είμαι			1
+65	word	ある	ある	aru	to exist; have	Native Japanese verb, usually written in kana; 有る is used when emphasizing possession or existence.	Used mainly for inanimate existence and possession.	existir; haber; tener	υπάρχει; έχω			1
+66	word	いる	いる	iru	to exist; be	Native Japanese verb, usually written in kana; 居る is an occasional spelling.	Used mainly for animate beings; also forms progressive ている.	existir; estar	υπάρχω; είμαι			1
 67	word	分かる	わかる	wakaru	to understand	The kanji 分 is a phono-semantic compound of the knife radical 刀 and the phonetic 八, meaning to be clear or understood in Japanese.	The understood thing normally takes が, not を.	entender	καταλαβαίνω			1
 68	word	知る	しる	shiru	to know; learn	The kanji 知 is a phono-semantic compound of the mouth radical 口 and the phonetic 矢, meaning to know in Japanese.	Knowing as a state is normally 知っている; 知る is coming to know.	saber; conocer; aprender	ξέρω; μαθαίνω			1
 69	word	思う	おもう	omou	to think; feel	The kanji 思 is a phono-semantic compound of the heart radical 心 and the phonetic 田, meaning to think or feel.	Often followed by と to quote the thought.	pensar; sentir	σκέφτομαι; νιώθω			1
@@ -72,7 +72,7 @@
 71	word	大きい	おおきい	ookii	big	い-adjective built from 大 big	大きな is an attributive variant.	grande	μεγάλος; μεγάλη; μεγάλο			1
 72	word	小さい	ちいさい	chiisai	small	A native Japanese い-adjective written in hiragana, with no kanji etymological composition.	い-adjective; 小さな is an attributive variant.	pequeño	μικρός; μικρή; μικρό			1
 73	word	新しい	あたらしい	atarashii	new	A modern compound of the kanji 新 (new, from 辛 + 斤) and しい, formed as an い-adjective.	い-adjective; 新た is a related, more formal な-adjectival form.	nuevo	καινούριος; νέα; νέο			1
-74	word	古い	ふるい	furui	old	The kanji 古 is a pictograph of a wine vessel with a grain stalk, originally meaning ancient, with い added to form the adjective.	Used for old things, not normally for a person's age.	viejo; antiguo	παλιός; παλιά; παλιό			1
+74	word	古い	ふるい	furui	old	Native Japanese adjective written 古い: 古 means old and い is the adjectival ending.	Used for old things, not normally for a person's age.	viejo; antiguo	παλιός; παλιά; παλιό			1
 75	word	良い	いい	ii	good	The kanji 良 is a phono-semantic compound of the good radical 吉 and the phonetic 良, meaning good in Japanese.	Usually spoken いい, but inflects from よい: よくない, よかった.	bueno	καλός; καλή; καλό			1
 76	word	悪い	わるい	warui	bad; sorry	Native Japanese i-adjective formed from the stem わる and the adjective ending -い.	Besides evaluation, 悪い can acknowledge fault informally.	malo; lo siento	κακός; συγγνώμη			1
 77	word	高い	たかい	takai	high; expensive	Native i-adjective built from the old adjective stem 高- and the ending -い.	One adjective covers physical height and price.	alto; caro	ψηλός; ακριβός			1
@@ -102,7 +102,7 @@
 101	expression	こんにちは	こんにちは	konnichiwa	hello	Historically part of a longer sentence beginning 今日は	A standard daytime greeting used from late morning until early evening; it is more formal than plain こんにちは and fits business settings.	hola	γεια σας			1
 102	expression	おはようございます	おはようございます	ohayou gozaimasu	good morning	literally relates to being early, with ございます adding formality.	A polite morning greeting used before noon, especially with people of equal or higher status.	buenos días	καλημέρα			1
 103	expression	こんばんは	こんばんは	konbanwa	good evening	It is a shortened form of 今晩は, literally this evening is, with 今晩 meaning tonight or this evening.	An evening greeting; the final sound is written with the topic particle は but pronounced wa.	buenas tardes; buenas noches	καλησπέρα			1
-104	expression	ありがとうございます	ありがとうございます	arigatou gozaimasu	thank you	It combines ありがとう, a gratitude expression of uncertain origin, with the formal verb ございます meaning to be or to exist.	A polite way to say thank you, with ございます adding formality to the base word ありがとう.	muchas gracias	ευχαριστώ πολύ			1
+104	expression	ありがとうございます	ありがとうございます	arigatou gozaimasu	thank you	It combines ありがとう, a gratitude expression of uncertain origin, with the formal verb ございます.	A polite way to say thank you.	muchas gracias	ευχαριστώ πολύ			1
 105	expression	すみません	すみません	sumimasen	excuse me; sorry; thank you	Literally something is not settled	Used to get attention, apologize, or politely decline, depending on context; the negative -masu form is used here as a fixed expression.	perdone; lo siento; gracias	συγγνώμη; ευχαριστώ			1
 106	expression	ごめんなさい	ごめんなさい	gomen nasai	I'm sorry	It combines ご免, meaning pardon or forgiveness, with なさい, a set polite imperative suffix, to form an apology.	A more personal apology than すみません, common among friends and in less formal settings.	lo siento	συγγνώμη			1
 107	expression	お願いします	おねがいします	onegaishimasu	please; I request it	お + 願い request + します do	Used to make a polite request, often after stating what is wanted; can be shortened to お願いします.	por favor; se lo ruego	παρακαλώ			1

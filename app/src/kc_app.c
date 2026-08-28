@@ -13,6 +13,59 @@
 
 static KcResult app_error(KcApp *app, KcResult result);
 
+static void clear_card_drafts(KcApp *app) {
+  if (!app)
+    return;
+  for (size_t i = 0; i < KC_APP_LAYERS; ++i) {
+    free(app->card_drafts[i].scene);
+    memset(&app->card_drafts[i], 0, sizeof(app->card_drafts[i]));
+  }
+  app->card_editor_layout_dirty = false;
+}
+
+static int64_t active_layer_id(const KcApp *app) {
+  return app && app->active_cell < app->cell_count
+             ? app->cells[app->active_cell].layer_id
+             : 0;
+}
+
+static size_t cell_index_for_layer(const KcApp *app, int64_t layer_id) {
+  if (!app || layer_id <= 0)
+    return 0;
+  for (size_t i = 0; i < app->cell_count; ++i)
+    if (app->cells[i].layer_id == layer_id)
+      return i;
+  return 0;
+}
+
+static bool navigation_push(KcApp *app) {
+  if (!app || app->navigation_depth >= KC_NAV_DEPTH)
+    return false;
+  KcNavFrame *frame = &app->navigation[app->navigation_depth++];
+  *frame = (KcNavFrame){.screen = app->screen,
+                        .card_concept_id = app->card_concept_id,
+                        .active_layer_id = active_layer_id(app),
+                        .full_card = app->full_card,
+                        .stack_offset = app->stack_offset,
+                        .text_reader_layer_id = app->text_reader_layer_id,
+                        .text_reader_page = app->text_reader_page};
+  return true;
+}
+
+static bool navigation_pop(KcApp *app) {
+  if (!app || !app->navigation_depth)
+    return false;
+  const KcNavFrame *frame = &app->navigation[--app->navigation_depth];
+  app->screen = frame->screen;
+  app->card_concept_id = frame->card_concept_id;
+  app->active_cell = cell_index_for_layer(app, frame->active_layer_id);
+  app->full_card = frame->full_card;
+  app->stack_offset = frame->stack_offset;
+  app->text_reader_layer_id = frame->text_reader_layer_id;
+  app->text_reader_page = frame->text_reader_page;
+  return true;
+}
+
 static KcResult load_profile_definition(KcApp *app) {
   KcResult result =
       kc_db_list_profile_layers(app->db, app->profile_id, "input", app->inputs,
@@ -22,6 +75,20 @@ static KcResult load_profile_definition(KcApp *app) {
                                        app->outputs, KC_APP_LAYERS,
                                        &app->output_count);
   return result;
+}
+
+static KcResult load_builder_content_layers(KcApp *app) {
+  KcLayerRow all[KC_APP_LAYERS];
+  size_t count = 0;
+  KcResult result = kc_db_list_layers(app->db, app->deck_id, all,
+                                      KC_APP_LAYERS, &count);
+  if (result != KC_OK)
+    return result;
+  app->builder_layer_count = 0;
+  for (size_t i = 0; i < count; ++i)
+    if (all[i].content_enabled)
+      app->builder_layers[app->builder_layer_count++] = all[i];
+  return KC_OK;
 }
 
 static KcResult load_cell_ink(KcApp *app, int64_t concept_id) {
@@ -63,7 +130,7 @@ static KcResult app_error(KcApp *app, KcResult result) {
 static KcResult load_card(KcApp *app, int64_t now_ms) {
   KcResult result = KC_OK;
   while (app->queue_index < app->queue_count) {
-    result = kc_db_get_cells(app->db,
+    result = kc_db_get_card_layers(app->db,
                              app->queue[app->queue_index].concept_id,
                              app->cells, KC_APP_LAYERS, &app->cell_count);
     if (result != KC_OK)
@@ -89,6 +156,8 @@ static KcResult load_card(KcApp *app, int64_t now_ms) {
     app->cell_count = 0;
     return KC_OK;
   }
+  app->card_concept_id = app->queue[app->queue_index].concept_id;
+  app->explore_stacked = app->queue[app->queue_index].stacked;
   for (size_t i = 0; i < KC_APP_LAYERS; ++i)
     kc_ink_clear(&app->attempts[i]);
   memset(app->attempt_text, 0, sizeof(app->attempt_text));
@@ -169,6 +238,7 @@ void kc_app_close(KcApp *app) {
   for (size_t i = 0; i < KC_APP_LAYERS; ++i)
     kc_ink_destroy(&app->cell_ink[i]);
   kc_ink_destroy(&app->editor_ink);
+  clear_card_drafts(app);
   memset(app, 0, sizeof(*app));
 }
 
@@ -226,6 +296,8 @@ KcResult kc_app_cycle_layer_default_mode(KcApp *app, size_t index) {
       index >= app->deck_layer_count)
     return KC_ERR_ARGUMENT;
   KcLayerRow *layer = &app->deck_layers[index];
+  if (!layer->content_enabled)
+    return KC_ERR_ARGUMENT;
   KcEditorMode next =
       (KcEditorMode)(((int)layer->default_editor_mode + 1) % 3);
   KcResult result = kc_db_update_layer(app->db, app->deck_id, layer->layer_id,
@@ -337,17 +409,24 @@ KcResult kc_app_select_explore_concept(KcApp *app, int64_t concept_id) {
     }
   if (!found)
     return KC_ERR_NOT_FOUND;
-  KcResult result = kc_db_get_cells(app->db, concept_id, app->cells,
+  if (!navigation_push(app))
+    return KC_ERR_CONFLICT;
+  KcResult result = kc_db_get_card_layers(app->db, concept_id, app->cells,
                                     KC_APP_LAYERS, &app->cell_count);
-  if (result != KC_OK)
+  if (result != KC_OK) {
+    (void)navigation_pop(app);
     return app_error(app, result);
-  app->explore_concept_id = concept_id;
+  }
+  result = load_cell_ink(app, concept_id);
+  if (result != KC_OK) {
+    (void)navigation_pop(app);
+    return app_error(app, result);
+  }
+  app->card_concept_id = concept_id;
+  app->full_card = false;
   app->active_cell = 0;
   app->stack_offset = 0;
-  app->screen = KC_SCREEN_EXPLORE_CARD;
-  result = load_cell_ink(app, concept_id);
-  if (result != KC_OK)
-    return app_error(app, result);
+  app->screen = KC_SCREEN_CARD_VIEW;
   return KC_OK;
 }
 
@@ -357,54 +436,182 @@ void kc_app_select_cell(KcApp *app, size_t index) {
 }
 
 KcResult kc_app_toggle_explore_layout(KcApp *app) {
-  if (!app || (app->screen != KC_SCREEN_EXPLORE_CARD &&
-               app->screen != KC_SCREEN_CARD_LAYOUT) ||
-      app->explore_concept_id <= 0)
+  if (!app || (app->screen != KC_SCREEN_CARD_VIEW &&
+               app->screen != KC_SCREEN_CARD_EDITOR) ||
+      app->card_concept_id <= 0)
     return KC_ERR_ARGUMENT;
+  if (app->screen == KC_SCREEN_CARD_EDITOR) {
+    app->explore_stacked = !app->explore_stacked;
+    app->card_editor_layout_dirty =
+        app->explore_stacked != app->card_editor_original_stacked;
+    app->stack_offset = 0;
+    return KC_OK;
+  }
   const char *mode = app->explore_stacked ? "focus" : "stack";
   KcResult result = kc_db_set_concept_layout(
-      app->db, app->deck_id, app->explore_concept_id, mode);
+      app->db, app->deck_id, app->card_concept_id, mode);
   if (result != KC_OK)
     return app_error(app, result);
   app->explore_stacked = !app->explore_stacked;
   app->stack_offset = 0;
   for (size_t i = 0; i < app->explore_count; ++i)
-    if (app->explore_concepts[i].concept_id == app->explore_concept_id)
+    if (app->explore_concepts[i].concept_id == app->card_concept_id)
       app->explore_concepts[i].stacked = app->explore_stacked;
   return KC_OK;
 }
 
-KcResult kc_app_open_card_layout(KcApp *app) {
-  if (!app || app->screen != KC_SCREEN_EXPLORE_CARD ||
-      app->explore_concept_id <= 0)
+KcResult kc_app_open_card_editor(KcApp *app) {
+  if (!app || (app->screen != KC_SCREEN_CARD_VIEW &&
+               app->screen != KC_SCREEN_REVIEW_ANSWER) ||
+      app->card_concept_id <= 0)
     return KC_ERR_ARGUMENT;
-  app->screen = KC_SCREEN_CARD_LAYOUT;
-  app->card_layout_offset = 0;
+  if (!navigation_push(app))
+    return KC_ERR_CONFLICT;
+  clear_card_drafts(app);
+  for (size_t i = 0; i < app->cell_count; ++i) {
+    app->card_drafts[i].visible = app->cells[i].visible;
+    app->card_drafts[i].sort_key = app->cells[i].sort_key;
+    app->card_drafts[i].editor_mode = app->cells[i].editor_mode;
+    app->card_drafts[i].text_x = app->cells[i].text_x;
+    app->card_drafts[i].text_y = app->cells[i].text_y;
+    app->card_drafts[i].text_centered = app->cells[i].text_centered;
+  }
+  app->card_editor_original_stacked = app->explore_stacked;
+  app->screen = KC_SCREEN_CARD_EDITOR;
+  app->card_editor_offset = 0;
+  return KC_OK;
+}
+
+KcResult kc_app_open_full_card(KcApp *app) {
+  if (!app || app->screen != KC_SCREEN_REVIEW_ANSWER ||
+      app->queue_index >= app->queue_count)
+    return KC_ERR_ARGUMENT;
+  if (!navigation_push(app))
+    return KC_ERR_CONFLICT;
+  app->card_concept_id = app->queue[app->queue_index].concept_id;
+  app->full_card = true;
+  app->active_cell = 0;
+  app->stack_offset = 0;
+  app->screen = KC_SCREEN_CARD_VIEW;
   return KC_OK;
 }
 
 KcResult kc_app_toggle_cell_visible(KcApp *app, size_t index) {
-  if (!app || app->screen != KC_SCREEN_CARD_LAYOUT || index >= app->cell_count)
+  if (!app || app->screen != KC_SCREEN_CARD_EDITOR || index >= app->cell_count)
     return KC_ERR_ARGUMENT;
   bool visible = !app->cells[index].visible;
-  KcResult result = kc_db_set_cell_visible(
-      app->db, app->deck_id, app->explore_concept_id,
-      app->cells[index].layer_id, visible);
-  if (result == KC_ERR_CONFLICT) {
-    snprintf(app->error, sizeof(app->error), "%s", kc_db_error(app->db));
-    return KC_OK;
+  if (!visible) {
+    size_t visible_count = 0;
+    for (size_t i = 0; i < app->cell_count; ++i)
+      visible_count += app->cells[i].visible ? 1U : 0U;
+    if (visible_count <= 1U) {
+      snprintf(app->error, sizeof(app->error),
+               "Keep at least one layer visible");
+      return KC_OK;
+    }
   }
-  if (result != KC_OK)
-    return app_error(app, result);
   app->cells[index].visible = visible;
+  app->card_drafts[index].visible = visible;
+  app->card_drafts[index].visibility_dirty = true;
   app->error[0] = '\0';
   return KC_OK;
+}
+
+KcResult kc_app_save_card_editor(KcApp *app) {
+  if (!app || app->screen != KC_SCREEN_CARD_EDITOR ||
+      app->card_concept_id <= 0)
+    return KC_ERR_ARGUMENT;
+  KcResult result = kc_db_begin(app->db);
+  if (result != KC_OK)
+    return result;
+  for (size_t i = 0; i < app->cell_count && result == KC_OK; ++i) {
+    KcCellDraft *draft = &app->card_drafts[i];
+    if (draft->content_dirty) {
+      KcCellWrite cell = {
+          .plain_text = draft->text,
+          .scene = draft->scene,
+          .scene_size = draft->scene_size,
+          .scene_version = draft->scene ? KC_SCENE_VERSION : 0,
+          .visible = draft->visible,
+          .sort_key = draft->sort_key,
+          .text_x = draft->text_x,
+          .text_y = draft->text_y,
+          .text_centered = draft->text_centered,
+          .editor_mode = draft->editor_mode,
+      };
+      result = kc_db_put_cell(app->db, app->deck_id, app->card_concept_id,
+                              app->cells[i].layer_id, &cell);
+    } else if (draft->visibility_dirty) {
+      if (app->cells[i].has_cell) {
+        result = kc_db_set_cell_visible(app->db, app->deck_id,
+                                        app->card_concept_id,
+                                        app->cells[i].layer_id,
+                                        draft->visible);
+      } else {
+        KcCellWrite cell = {
+            .plain_text = NULL,
+            .visible = draft->visible,
+            .sort_key = draft->sort_key,
+            .text_x = draft->text_x,
+            .text_y = draft->text_y,
+            .text_centered = draft->text_centered,
+            .editor_mode = draft->editor_mode,
+        };
+        result = kc_db_put_cell(app->db, app->deck_id, app->card_concept_id,
+                                app->cells[i].layer_id, &cell);
+      }
+    }
+  }
+  if (result == KC_OK && app->card_editor_layout_dirty)
+    result = kc_db_set_concept_layout(app->db, app->deck_id,
+                                      app->card_concept_id,
+                                      app->explore_stacked ? "stack" : "focus");
+  if (result == KC_OK)
+    result = kc_db_commit(app->db);
+  if (result != KC_OK) {
+    kc_db_rollback(app->db);
+    snprintf(app->error, sizeof(app->error), "%s",
+             kc_db_error(app->db)[0] ? kc_db_error(app->db)
+                                     : "Could not save this card");
+    return result;
+  }
+  clear_card_drafts(app);
+  app->last_operation_id = 0;
+  app->has_last_rating = false;
+  result = kc_db_get_card_layers(app->db, app->card_concept_id, app->cells,
+                                 KC_APP_LAYERS, &app->cell_count);
+  if (result == KC_OK)
+    result = load_cell_ink(app, app->card_concept_id);
+  if (result != KC_OK)
+    return app_error(app, result);
+  if (!navigation_pop(app))
+    return app_error(app, KC_ERR_INVARIANT);
+  return KC_OK;
+}
+
+void kc_app_cancel_card_editor(KcApp *app) {
+  if (!app || app->screen != KC_SCREEN_CARD_EDITOR)
+    return;
+  app->explore_stacked = app->card_editor_original_stacked;
+  clear_card_drafts(app);
+  KcResult result = kc_db_get_card_layers(app->db, app->card_concept_id,
+                                          app->cells, KC_APP_LAYERS,
+                                          &app->cell_count);
+  if (result == KC_OK)
+    result = load_cell_ink(app, app->card_concept_id);
+  if (result != KC_OK) {
+    app_error(app, result);
+    return;
+  }
+  if (!navigation_pop(app))
+    app->screen = KC_SCREEN_CARD_VIEW;
 }
 
 void kc_app_page_stack(KcApp *app, int direction) {
   if (!app || (direction != -1 && direction != 1))
     return;
-  int next = app->stack_offset + direction * 4;
+  int page_size = app->full_card ? KC_FULL_CARD_PAGE : KC_STACK_PAGE;
+  int next = app->stack_offset + direction * page_size;
   if (next < 0)
     next = 0;
   app->stack_offset = next;
@@ -419,7 +626,8 @@ KcResult kc_app_open_text_reader(KcApp *app, int64_t layer_id) {
       found = true;
   if (!found)
     return KC_ERR_NOT_FOUND;
-  app->text_reader_return_screen = app->screen;
+  if (!navigation_push(app))
+    return KC_ERR_CONFLICT;
   app->text_reader_layer_id = layer_id;
   app->text_reader_page = 0;
   app->screen = KC_SCREEN_TEXT_READER;
@@ -745,14 +953,16 @@ void kc_app_back(KcApp *app) {
   case KC_SCREEN_DECK_SETTINGS:
     app->screen = KC_SCREEN_DECK_HOME;
     break;
-  case KC_SCREEN_EXPLORE_CARD:
-    app->screen = KC_SCREEN_EXPLORE_LIST;
+  case KC_SCREEN_CARD_VIEW:
+    if (!navigation_pop(app))
+      app->screen = KC_SCREEN_EXPLORE_LIST;
     break;
-  case KC_SCREEN_CARD_LAYOUT:
-    app->screen = KC_SCREEN_EXPLORE_CARD;
+  case KC_SCREEN_CARD_EDITOR:
+    kc_app_cancel_card_editor(app);
     break;
   case KC_SCREEN_TEXT_READER:
-    app->screen = app->text_reader_return_screen;
+    if (!navigation_pop(app))
+      app->screen = KC_SCREEN_CARD_VIEW;
     break;
   case KC_SCREEN_DECK_HOME:
     app->screen = KC_SCREEN_DECKS;
@@ -838,52 +1048,86 @@ bool kc_app_handle_attempt_pointer(KcApp *app, const KcPointerEvent *event,
 KcResult kc_app_open_editor(KcApp *app, int64_t layer_id) {
   if (!app || !app->db || layer_id <= 0)
     return KC_ERR_ARGUMENT;
-  int64_t concept_id = app->screen == KC_SCREEN_EXPLORE_CARD
-                           ? app->explore_concept_id
+  int64_t concept_id = (app->screen == KC_SCREEN_CARD_VIEW ||
+                        app->screen == KC_SCREEN_CARD_EDITOR)
+                           ? app->card_concept_id
                            : (app->queue_index < app->queue_count
                                   ? app->queue[app->queue_index].concept_id
                                   : 0);
   if (concept_id <= 0)
     return KC_ERR_ARGUMENT;
+  const KcCellRow *selected = NULL;
   app->editor_mode = KC_EDITOR_MIXED;
   app->editor_text_x = 500;
   app->editor_text_y = 400;
   app->editor_text_centered = true;
   for (size_t i = 0; i < app->cell_count; ++i)
     if (app->cells[i].layer_id == layer_id) {
+      selected = &app->cells[i];
       app->editor_mode = app->cells[i].editor_mode;
       app->editor_text_x = app->cells[i].text_x;
       app->editor_text_y = app->cells[i].text_y;
       app->editor_text_centered = app->cells[i].text_centered;
     }
+  if (!selected)
+    return KC_ERR_NOT_FOUND;
   void *scene = NULL;
   size_t scene_size = 0;
+  bool scene_owned = false;
   bool visible = true;
   int sort_key = 0;
   char text[KC_TEXT_CAP];
-  KcResult result =
-      kc_db_read_cell(app->db, app->deck_id, concept_id, layer_id, text,
-                      sizeof(text), &scene, &scene_size, &visible, &sort_key);
-  if (result != KC_OK)
-    return app_error(app, result);
+  text[0] = '\0';
+  visible = selected->visible;
+  sort_key = selected->sort_key;
+  KcResult result = KC_OK;
+  size_t selected_index = (size_t)(selected - app->cells);
+  KcCellDraft *draft = &app->card_drafts[selected_index];
+  bool editing_card_draft =
+      app->screen == KC_SCREEN_CARD_EDITOR && draft->content_dirty;
+  if (editing_card_draft) {
+    snprintf(text, sizeof(text), "%s", draft->text);
+    scene = draft->scene;
+    scene_size = draft->scene_size;
+    visible = draft->visible;
+    sort_key = draft->sort_key;
+    app->editor_mode = draft->editor_mode;
+    app->editor_text_x = draft->text_x;
+    app->editor_text_y = draft->text_y;
+    app->editor_text_centered = draft->text_centered;
+  } else if (selected->has_cell) {
+    result = kc_db_read_cell(app->db, app->deck_id, concept_id, layer_id, text,
+                             sizeof(text), &scene, &scene_size, &visible,
+                             &sort_key);
+    if (result != KC_OK)
+      return app_error(app, result);
+    scene_owned = true;
+  }
+  if (app->screen == KC_SCREEN_CARD_EDITOR)
+    visible = draft->visible;
   kc_ink_clear(&app->editor_ink);
   if (scene) {
     char error[128];
     if (!kc_scene_decode_ink(scene, scene_size, &app->editor_ink, error,
                              sizeof(error))) {
-      free(scene);
+      if (scene_owned)
+        free(scene);
       snprintf(app->error, sizeof(app->error), "%s", error);
       app->screen = KC_SCREEN_ERROR;
       return KC_ERR_CORRUPT;
     }
-    free(scene);
+    if (scene_owned)
+      free(scene);
   }
   snprintf(app->editor_text, sizeof(app->editor_text), "%s", text);
   app->editor_layer_id = layer_id;
   app->editor_concept_id = concept_id;
   app->editor_visible = visible;
   app->editor_sort_key = sort_key;
-  app->editor_return_screen = app->screen;
+  if (!navigation_push(app)) {
+    kc_ink_clear(&app->editor_ink);
+    return KC_ERR_CONFLICT;
+  }
   app->editor_pointer_active = false;
   app->editor_positioning_text = false;
   app->editor_pointer_is_text = false;
@@ -916,6 +1160,50 @@ KcResult kc_app_save_editor(KcApp *app) {
                       .text_y = app->editor_text_y,
                       .text_centered = app->editor_text_centered,
                       .editor_mode = app->editor_mode};
+  bool card_draft = app->navigation_depth &&
+                    app->navigation[app->navigation_depth - 1U].screen ==
+                        KC_SCREEN_CARD_EDITOR;
+  if (card_draft) {
+    size_t index = cell_index_for_layer(app, app->editor_layer_id);
+    if (index >= app->cell_count) {
+      free(scene);
+      return KC_ERR_NOT_FOUND;
+    }
+    KcCellDraft *draft = &app->card_drafts[index];
+    free(draft->scene);
+    draft->scene = scene;
+    draft->scene_size = scene_size;
+    draft->content_dirty = true;
+    draft->visible = app->editor_visible;
+    draft->sort_key = app->editor_sort_key;
+    draft->editor_mode = app->editor_mode;
+    draft->text_x = app->editor_text_x;
+    draft->text_y = app->editor_text_y;
+    draft->text_centered = app->editor_text_centered;
+    snprintf(draft->text, sizeof(draft->text), "%s", app->editor_text);
+    KcCellRow *row = &app->cells[index];
+    snprintf(row->text, sizeof(row->text), "%s", app->editor_text);
+    row->has_text = app->editor_text[0] != '\0';
+    row->has_scene = scene != NULL;
+    row->visible = app->editor_visible;
+    row->sort_key = app->editor_sort_key;
+    row->editor_mode = app->editor_mode;
+    row->text_x = app->editor_text_x;
+    row->text_y = app->editor_text_y;
+    row->text_centered = app->editor_text_centered;
+    kc_ink_clear(&app->cell_ink[index]);
+    if (scene) {
+      char error[128];
+      if (!kc_scene_decode_ink(scene, scene_size, &app->cell_ink[index], error,
+                               sizeof(error))) {
+        snprintf(app->error, sizeof(app->error), "%s", error);
+        return KC_ERR_CORRUPT;
+      }
+    }
+    if (!navigation_pop(app))
+      return KC_ERR_INVARIANT;
+    return KC_OK;
+  }
   KcResult result = kc_db_put_cell(app->db, app->deck_id, concept_id,
                                    app->editor_layer_id, &cell);
   free(scene);
@@ -925,21 +1213,23 @@ KcResult kc_app_save_editor(KcApp *app) {
      session-local, so an older rating must not resurrect pre-edit state. */
   app->last_operation_id = 0;
   app->has_last_rating = false;
-  result = kc_db_get_cells(app->db, concept_id, app->cells, KC_APP_LAYERS,
+  result = kc_db_get_card_layers(app->db, concept_id, app->cells, KC_APP_LAYERS,
                            &app->cell_count);
   if (result != KC_OK)
     return app_error(app, result);
-  app->screen = app->editor_return_screen;
   result = load_cell_ink(app, concept_id);
   if (result != KC_OK)
     return app_error(app, result);
+  if (!navigation_pop(app))
+    return app_error(app, KC_ERR_INVARIANT);
   return KC_OK;
 }
 
 void kc_app_cancel_editor(KcApp *app) {
   if (app && app->screen == KC_SCREEN_EDITOR) {
     kc_ink_clear(&app->editor_ink);
-    app->screen = app->editor_return_screen;
+    if (!navigation_pop(app))
+      app->screen = KC_SCREEN_CARD_EDITOR;
   }
 }
 
@@ -1186,7 +1476,8 @@ KcResult kc_app_begin_name_task(KcApp *app, KcNameTask task,
     return KC_ERR_ARGUMENT;
   if (task != KC_NAME_NEW_DECK && app->deck_id <= 0)
     return KC_ERR_ARGUMENT;
-  if (task == KC_NAME_RENAME_LAYER && target_layer_id <= 0)
+  if ((task == KC_NAME_RENAME_LAYER || task == KC_NAME_ADD_SUBLAYER) &&
+      target_layer_id <= 0)
     return KC_ERR_ARGUMENT;
   app->name_task = task;
   app->name_target_layer_id = target_layer_id;
@@ -1227,8 +1518,7 @@ KcResult kc_app_submit_name(KcApp *app, int64_t now_ms) {
   char key[KC_KEY_CAP];
   KcResult result;
   if (app->name_task == KC_NAME_NEW_PROFILE) {
-    result = kc_db_list_layers(app->db, app->deck_id, app->builder_layers,
-                               KC_APP_LAYERS, &app->builder_layer_count);
+    result = load_builder_content_layers(app);
     if (result != KC_OK)
       return app_error(app, result);
     if (app->builder_layer_count < 2)
@@ -1261,9 +1551,12 @@ KcResult kc_app_submit_name(KcApp *app, int64_t now_ms) {
     app->screen = KC_SCREEN_DECK_SETTINGS;
     return KC_OK;
   }
-  if (app->name_task == KC_NAME_ADD_LAYER) {
-    if (app->deck_layer_count >= 12) {
-      snprintf(app->error, sizeof(app->error), "A deck can have up to 12 layers");
+  if (app->name_task == KC_NAME_ADD_LAYER ||
+      app->name_task == KC_NAME_ADD_GROUP ||
+      app->name_task == KC_NAME_ADD_SUBLAYER) {
+    if (app->deck_layer_count >= KC_APP_LAYERS) {
+      snprintf(app->error, sizeof(app->error),
+               "This deck has reached its layer limit");
       return KC_OK;
     }
     int sort = app->deck_layer_count
@@ -1271,8 +1564,13 @@ KcResult kc_app_submit_name(KcApp *app, int64_t now_ms) {
                    : 100;
     int64_t layer_id = 0;
     snprintf(key, sizeof(key), "user-layer-%lld", (long long)now_ms);
+    int64_t parent = app->name_task == KC_NAME_ADD_SUBLAYER
+                         ? app->name_target_layer_id
+                         : 0;
+    bool content = app->name_task != KC_NAME_ADD_GROUP;
     result = kc_db_create_layer(app->db, app->deck_id, key, app->create_text,
-                                KC_EDITOR_MIXED, sort, &layer_id);
+                                parent, content, KC_EDITOR_MIXED, sort,
+                                &layer_id);
     if (result != KC_OK)
       return app_error(app, result);
     return kc_app_open_deck_settings(app);
@@ -1299,10 +1597,10 @@ KcResult kc_app_submit_name(KcApp *app, int64_t now_ms) {
     result = kc_db_create_deck(app->db, key, app->create_text, &deck);
     if (result == KC_OK)
       result = kc_db_create_layer(app->db, deck, "prompt", "Prompt",
-                                  KC_EDITOR_MIXED, 100, &prompt);
+                                  0, true, KC_EDITOR_MIXED, 100, &prompt);
     if (result == KC_OK)
       result = kc_db_create_layer(app->db, deck, "answer", "Answer",
-                                  KC_EDITOR_MIXED, 200, &answer);
+                                  0, true, KC_EDITOR_MIXED, 200, &answer);
     if (result == KC_OK)
       result = kc_db_create_profile(app->db, deck, "default", "Default",
                                     100, &profile);
@@ -1343,8 +1641,7 @@ KcResult kc_app_submit_name(KcApp *app, int64_t now_ms) {
   result = kc_db_create_concept(app->db, app->deck_id, key, app->create_text,
                                 "concept", 1, &concept);
   if (result == KC_OK)
-    result = kc_db_list_layers(app->db, app->deck_id, app->builder_layers,
-                               KC_APP_LAYERS, &app->builder_layer_count);
+    result = load_builder_content_layers(app);
   for (size_t i = 0; result == KC_OK && i < app->builder_layer_count; ++i)
     result = kc_db_put_cell(
         app->db, app->deck_id, concept, app->builder_layers[i].layer_id,
@@ -1377,14 +1674,14 @@ KcResult kc_app_submit_name(KcApp *app, int64_t now_ms) {
                                 &app->explore_total);
   if (result != KC_OK)
     return app_error(app, result);
-  result = kc_db_get_cells(app->db, concept, app->cells, KC_APP_LAYERS,
+  result = kc_db_get_card_layers(app->db, concept, app->cells, KC_APP_LAYERS,
                            &app->cell_count);
   if (result != KC_OK)
     return app_error(app, result);
-  app->explore_concept_id = concept;
+  app->card_concept_id = concept;
   app->explore_stacked = false;
   app->active_cell = 0;
-  app->screen = KC_SCREEN_EXPLORE_CARD;
+  app->screen = KC_SCREEN_CARD_VIEW;
   result = load_cell_ink(app, concept);
   if (result != KC_OK)
     return app_error(app, result);
@@ -1494,9 +1791,7 @@ KcResult kc_app_edit_profile(KcApp *app) {
   if (!app || !app->db || app->profile_id <= 0 ||
       app->screen != KC_SCREEN_SESSION_SETUP)
     return KC_ERR_ARGUMENT;
-  KcResult result = kc_db_list_layers(app->db, app->deck_id,
-                                      app->builder_layers, KC_APP_LAYERS,
-                                      &app->builder_layer_count);
+  KcResult result = load_builder_content_layers(app);
   if (result != KC_OK)
     return app_error(app, result);
   memset(app->builder_inputs, 0, sizeof(app->builder_inputs));

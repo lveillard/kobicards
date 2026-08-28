@@ -802,7 +802,7 @@ int main(int argc, char **argv) {
     kobo_close(&context);
     return 2;
   }
-  log_event(&context.platform, "startup", "platform=kobo schema=1");
+  log_event(&context.platform, "startup", "platform=kobo");
   if (kc_db_open(&database, database_path, false) != KC_OK) {
     log_event(&context.platform, "database_failed", kc_db_error(&database));
     goto cleanup;
@@ -830,6 +830,7 @@ int main(int argc, char **argv) {
   bool running = true;
   bool clean_exit = false;
   bool pen_active = false;
+  KcPressTracker press = {0};
   uint64_t ignore_finger_until_ms = 0;
   const char *heartbeat_path = getenv("KOBICARDS_HEARTBEAT_FILE");
   uint64_t last_heartbeat_ms = 0;
@@ -846,6 +847,7 @@ int main(int argc, char **argv) {
     }
     if (event.kind == KC_EVENT_POWER) {
       pen_active = false;
+      kc_ui_press_cancel(&press);
       (void)suspend_and_resume(&context, &app, &fonts, &frame,
                                &last_heartbeat_ms);
       ignore_finger_until_ms = monotonic_ms() + 1000U;
@@ -870,6 +872,8 @@ int main(int argc, char **argv) {
     } else if (pen_active || pointer->timestamp_ms < ignore_finger_until_ms) {
       continue;
     }
+    if (pointer->phase == KC_POINTER_DOWN)
+      kc_ui_press_begin(&frame, pointer->x, pointer->y, &press);
     KcRect dirty;
     bool ink_changed =
         kc_app_handle_attempt_pointer(&app, pointer, &dirty) ||
@@ -916,8 +920,13 @@ int main(int argc, char **argv) {
       }
     }
     if (pointer->phase != KC_POINTER_UP || ink_changed)
+    {
+      if (pointer->phase == KC_POINTER_UP && ink_changed)
+        kc_ui_press_cancel(&press);
       continue;
-    const KcControl *control = kc_ui_hit_test(&frame, pointer->x, pointer->y);
+    }
+    const KcControl *control =
+        kc_ui_press_end(&frame, pointer->x, pointer->y, &press);
     if (!control)
       continue;
     KcScreen previous_screen = app.screen;
